@@ -13,9 +13,8 @@ TRAIN_PER_CLASS = 10
 TEST_PER_CLASS = 4
 
 
-@pytest.fixture
-def fake_food101(tmp_path):
-    root = tmp_path / "download" / "food-101" / "food-101"  # nested like Kaggle mirrors
+def _make_fake_food101(base):
+    root = base / "download" / "food-101" / "food-101"  # nested like Kaggle mirrors
     (root / "meta").mkdir(parents=True)
     rng = np.random.default_rng(0)
     train_lines, test_lines = [], []
@@ -29,4 +28,14 @@ def fake_food101(tmp_path):
     (root / "meta" / "classes.txt").write_text("\n".join(CLASSES) + "\n")
     (root / "meta" / "train.txt").write_text("\n".join(train_lines) + "\n")
     (root / "meta" / "test.txt").write_text("\n".join(test_lines) + "\n")
-    return tmp_path / "download"
+    return base / "download"
+
+
+@pytest.fixture
+def fake_food101(tmp_path):
+    return _make_fake_food101(tmp_path)
+
+
+@pytest.fixture(scope="module")
+def fake_food101_module(tmp_path_factory):
+    return _make_fake_food101(tmp_path_factory.mktemp("data"))
