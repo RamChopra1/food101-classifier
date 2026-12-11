@@ -35,6 +35,24 @@ from food101 import data
 TFLITE_VARIANTS = ("fp32", "fp16", "int8")
 
 
+def strip_augmentation(model: keras.Model) -> keras.Model:
+    """Return the same network without its data-augmentation layer.
+
+    Augmentation only acts during training (it's a no-op at prediction time), but
+    its random ops can't be converted to TensorFlow Lite. Our models are simple
+    chains of layers, so we rebuild the chain without it. The weights are shared,
+    not copied.
+    """
+    if "augmentation" not in [layer.name for layer in model.layers]:
+        return model
+    inputs = keras.Input(model.input_shape[1:], name="image")
+    x = inputs
+    for layer in model.layers[1:]:
+        if layer.name != "augmentation":
+            x = layer(x, training=False)
+    return keras.Model(inputs, x, name=model.name)
+
+
 def convert_tflite(saved_model_dir: Path, variant: str) -> bytes:
     converter = tf.lite.TFLiteConverter.from_saved_model(str(saved_model_dir))
     if variant == "fp16":
@@ -88,11 +106,11 @@ def export(
 ) -> dict:
     model_path, out = Path(model_path), Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    model = keras.models.load_model(model_path, compile=False)
+    model = strip_augmentation(keras.models.load_model(model_path, compile=False))
     image_size = int(model.input_shape[1])
     class_names = json.loads(model_path.with_name("class_names.json").read_text())
 
-    shutil.copy(model_path, out / "model.keras")
+    model.save(out / "model.keras")
     (out / "class_names.json").write_text(json.dumps(class_names, indent=2))
     saved_model = out / "saved_model"
     if saved_model.exists():

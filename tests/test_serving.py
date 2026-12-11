@@ -9,7 +9,7 @@ from conftest import CLASSES
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from food101 import export, models
+from food101 import data, export, models
 from food101.predict import Predictor, load_rgb
 
 
@@ -18,7 +18,15 @@ def serving_dir(tmp_path_factory, request):
     # Build the fake dataset once for this module.
     fake = request.getfixturevalue("fake_food101_module")
     base = tmp_path_factory.mktemp("serving")
-    model, _ = models.build_model("mobilenetv3large", len(CLASSES), image_size=64, weights=None)
+    # Trained models include the augmentation layer, which TFLite can't convert,
+    # so the test model has it too.
+    model, _ = models.build_model(
+        "mobilenetv3large",
+        len(CLASSES),
+        image_size=64,
+        augmentation=data.build_augmentation(),
+        weights=None,
+    )
     model.save(base / "best.keras")
     (base / "class_names.json").write_text(json.dumps(CLASSES))
     report = export.export(base / "best.keras", base / "out", data_dir=fake, eval_images=8)
@@ -34,6 +42,10 @@ def jpeg_bytes(size=(120, 90)) -> bytes:
 
 def test_export_writes_every_format(serving_dir):
     out, report = serving_dir
+    import keras
+
+    exported = keras.models.load_model(out / "model.keras", compile=False)
+    assert "augmentation" not in [layer.name for layer in exported.layers]
     for name in ["model.keras", "class_names.json", "saved_model", "export_report.json"]:
         assert (out / name).exists(), name
     for variant in export.TFLITE_VARIANTS:

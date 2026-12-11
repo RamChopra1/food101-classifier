@@ -52,7 +52,8 @@ project1/
 │   ├── evaluate.py    # test-set metrics, confusion matrix, calibration, error analysis
 │   ├── gradcam.py     # Grad-CAM heatmaps (where the model looks)
 │   ├── export.py      # SavedModel + TensorFlow Lite (fp32 / fp16 / int8) with a size/speed/accuracy report
-│   └── predict.py     # one prediction function shared by the CLI, API and web app
+│   ├── predict.py     # one prediction function shared by the CLI, API and web app
+│   └── registry.py    # pick the best run, register it as "champion" in MLflow, export it
 ├── app/main.py        # FastAPI REST API + Gradio web UI in one server
 ├── Dockerfile         # slim CPU image for serving (Cloud Run)
 ├── scripts/deploy_cloud_run.sh
@@ -106,6 +107,17 @@ The official test set (25,250 images) is used only here, never for training deci
 accuracy, top-5 accuracy, macro precision/recall/F1, expected calibration error, a confusion matrix,
 the hardest and easiest classes, the most confused class pairs, the most confident mistakes, and
 Grad-CAM heatmaps. All of them are attached to the MLflow run.
+
+## Model Registry
+
+```bash
+python -m food101.registry relocate                     # after copying mlflow.db + mlruns/ from Kaggle
+python -m food101.registry promote                      # best finished run -> new version, alias "champion"
+python -m food101.registry export --out models/serving  # champion -> files the app and Docker image use
+```
+
+The deployed app always serves the model version that the `champion` alias points to in the
+MLflow Model Registry, so promoting a better model is one command.
 
 ## Export and serving
 
