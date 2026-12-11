@@ -1,0 +1,35 @@
+# Top-level dependencies. Edit this file, then regenerate requirements.txt with:
+#   uv pip compile requirements.in -o requirements.txt --python-version 3.12
+
+# Deep learning
+tensorflow>=2.19
+
+# Data and visualization
+numpy
+pandas
+matplotlib
+seaborn
+scikit-learn
+pillow
+pyyaml
+
+# Experiment tracking
+mlflow
+
+# Notebooks
+jupyterlab
+ipykernel
+
+# Dataset download
+kaggle
+
+# Serving
+fastapi
+uvicorn[standard]
+python-multipart
+gradio
+
+# Testing and code style
+pytest
+httpx
+ruff
