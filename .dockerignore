@@ -9,3 +9,4 @@
 !models/serving/class_names.json
 !models/serving/model_fp16.tflite
 **/__pycache__
+**/*.egg-info
