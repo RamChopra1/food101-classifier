@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Data and models (too big for git)
+data/*
+!data/.gitkeep
+models/*
+!models/.gitkeep
+*.h5
+*.keras
+
+# MLflow run logs
+mlruns/
+mlartifacts/
+
+# Secrets
+kaggle.json
+.env
+
+# OS
+.DS_Store

@@ -1,0 +1,22 @@
+# Deep learning
+tensorflow>=2.16
+
+# Data and visualization
+numpy
+pandas
+matplotlib
+seaborn
+scikit-learn
+pillow
+
+# Experiment tracking
+mlflow
+
+# Notebooks
+jupyter
+
+# Dataset download
+kaggle
+
+# Web app for deployment
+streamlit
