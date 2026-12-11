@@ -65,6 +65,7 @@ class TrainConfig:
     early_stopping_patience: int = 3
     # Speed and reproducibility
     mixed_precision: bool = True  # only used when a GPU is present
+    cache: bool = True  # keep decoded images in RAM after epoch 1 (~11 GB for full data)
     steps_per_epoch: int | None = None  # cap batches per epoch (for smoke tests)
     weights: str | None = "imagenet"
     seed: int = 42
@@ -163,7 +164,13 @@ def train(cfg: TrainConfig) -> dict:
         keras.mixed_precision.set_global_policy("mixed_float16")
 
     ds = data.load_food101(
-        cfg.data_dir, cfg.image_size, cfg.batch_size, cfg.val_fraction, cfg.classes, cfg.seed
+        cfg.data_dir,
+        cfg.image_size,
+        cfg.batch_size,
+        cfg.val_fraction,
+        cfg.classes,
+        cfg.seed,
+        cfg.cache,
     )
     train_ds, val_ds = ds["train"], ds["val"]
     if cfg.steps_per_epoch:

@@ -123,22 +123,35 @@ def make_dataset(
     batch_size: int = 32,
     training: bool = False,
     seed: int = 42,
+    cache: bool = False,
 ) -> tf.data.Dataset:
     """Build a `tf.data` pipeline that yields `(images, labels)` batches.
 
     - Shuffles only the training data.
     - Decodes images in parallel (`num_parallel_calls`).
+    - `cache=True` keeps the decoded, resized images in RAM after the first
+      epoch. Decoding JPEGs is the slowest step (about 100 images/second on a
+      small Kaggle CPU), so every epoch after the first becomes much faster.
+      Images are stored as uint8 (1 byte per value instead of 4) to fit in
+      memory: 224 x 224 x 3 bytes x 68k training images is about 10 GB.
     - `prefetch` prepares the next batch while the GPU works on the current one.
     """
     ds = tf.data.Dataset.from_tensor_slices((split.paths, split.labels))
     if training:
-        ds = ds.shuffle(len(split), seed=seed, reshuffle_each_iteration=True)
+        # Shuffle file order once up front, so the cache isn't sorted by class.
+        ds = ds.shuffle(len(split), seed=seed, reshuffle_each_iteration=not cache)
     ds = ds.map(
-        lambda p, y: (load_image(p, image_size), y),
+        lambda p, y: (tf.cast(tf.round(load_image(p, image_size)), tf.uint8), y),
         num_parallel_calls=AUTOTUNE,
         deterministic=not training,
     )
+    if cache:
+        ds = ds.cache()
+        if training:
+            # Reshuffle every epoch from the cached images.
+            ds = ds.shuffle(4096, seed=seed, reshuffle_each_iteration=True)
     ds = ds.batch(batch_size, drop_remainder=training)
+    ds = ds.map(lambda x, y: (tf.cast(x, tf.float32), y), num_parallel_calls=AUTOTUNE)
     return ds.prefetch(AUTOTUNE)
 
 
@@ -167,8 +180,12 @@ def load_food101(
     val_fraction: float = 0.1,
     classes: list[str] | None = None,
     seed: int = 42,
+    cache: bool = False,
 ) -> dict:
     """One call that returns everything training needs.
+
+    `cache` applies to train and validation, which are read every epoch. The
+    test set is read once, so it is never cached.
 
     Returns a dict with `train`, `val` and `test` datasets, the `class_names`,
     and the raw `splits` (useful for plots and error analysis).
@@ -183,8 +200,8 @@ def load_food101(
     test = read_split(root, "test", class_names, classes)
     train, val = train_val_split(full_train, val_fraction, seed)
     return {
-        "train": make_dataset(train, image_size, batch_size, training=True, seed=seed),
-        "val": make_dataset(val, image_size, batch_size),
+        "train": make_dataset(train, image_size, batch_size, True, seed, cache),
+        "val": make_dataset(val, image_size, batch_size, cache=cache),
         "test": make_dataset(test, image_size, batch_size),
         "class_names": classes or class_names,
         "splits": {"train": train, "val": val, "test": test},
