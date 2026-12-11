@@ -42,9 +42,9 @@ jobs:
       - run: pytest -q
 
   test-kaggle-like:
-    # Kaggle's notebooks ship an older Keras and newer Python than our pins.
+    # Mirrors the versions on Kaggle GPU notebooks (seen Dec 2026): Python 3.13, TF 2.21, Keras 3.13.2.
     # This job catches API differences (like the label_smoothing crash) before a GPU run does.
-    name: Tests (Python 3.13, TF 2.21, Keras 3.8, like Kaggle)
+    name: Tests (Python 3.13, TF 2.21, Keras 3.13, like Kaggle)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,7 +55,7 @@ jobs:
         run: |
           uv venv --python 3.13
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
-          uv pip install "tensorflow==2.21.*" "keras==3.8.*" mlflow pyyaml pillow pandas \
+          uv pip install "tensorflow==2.21.*" "keras==3.13.2" mlflow pyyaml pillow pandas \
             matplotlib seaborn scikit-learn fastapi python-multipart httpx gradio pytest
           uv pip install --no-deps -e .
       - run: python -c "import keras, tensorflow as tf; print(tf.__version__, keras.__version__)"
