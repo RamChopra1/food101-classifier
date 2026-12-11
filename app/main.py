@@ -1,0 +1,154 @@
+"""Food-101 web app and REST API in one server.
+
+Run locally:
+    MODEL_DIR=models/serving uvicorn app.main:app --port 8080
+
+Then open:
+    http://localhost:8080/        web app (upload or snap a photo)
+    http://localhost:8080/docs    interactive API docs
+
+Settings (environment variables):
+    MODEL_DIR        folder written by `python -m food101.export` (default: models/serving)
+    MODEL_BACKEND    "keras" (default, supports Grad-CAM) or "tflite"
+    TFLITE_VARIANT   "fp16" (default), "fp32" or "int8"
+"""
+
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+from typing import Annotated
+
+import gradio as gr
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from pydantic import BaseModel
+
+from food101 import __version__
+from food101.predict import Predictor
+
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
+
+@lru_cache(maxsize=1)
+def get_predictor() -> Predictor:
+    """Load the model once, on first use, and reuse it for every request."""
+    return Predictor(
+        os.environ.get("MODEL_DIR", "models/serving"),
+        backend=os.environ.get("MODEL_BACKEND", "keras"),
+        tflite_variant=os.environ.get("TFLITE_VARIANT", "fp16"),
+    )
+
+
+# ---------------------------------------------------------------- REST API
+
+app = FastAPI(
+    title="Food-101 Classifier API",
+    description="Recognize 101 kinds of food from a photo. Upload an image to `/predict`.",
+    version=__version__,
+)
+
+
+class PredictionOut(BaseModel):
+    label: str
+    name: str
+    probability: float
+
+
+class PredictResponse(BaseModel):
+    predictions: list[PredictionOut]
+    uncertain: bool
+    latency_ms: float
+
+
+class HealthResponse(BaseModel):
+    status: str
+    backend: str
+    num_classes: int
+    image_size: int
+    version: str
+
+
+@app.get("/health", response_model=HealthResponse, tags=["system"])
+def health() -> HealthResponse:
+    """Is the server up and the model loaded?"""
+    p = get_predictor()
+    return HealthResponse(
+        status="ok",
+        backend=p.backend,
+        num_classes=len(p.class_names),
+        image_size=p.image_size,
+        version=__version__,
+    )
+
+
+@app.post("/predict", response_model=PredictResponse, tags=["model"])
+async def predict(file: Annotated[UploadFile, File(description="A JPEG or PNG photo")]):
+    """Top-5 dishes for an uploaded photo.
+
+    `uncertain` is true when the top probability is low, which often means the
+    photo is not one of the 101 foods the model knows.
+    """
+    content = await file.read()
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "Image too large (max 10 MB)")
+    try:
+        result = get_predictor().predict(content)
+    except Exception as exc:  # PIL raises several error types for bad files
+        raise HTTPException(400, f"Could not read the image: {exc}") from exc
+    return PredictResponse(
+        predictions=[
+            PredictionOut(label=p.label, name=p.display_name, probability=p.probability)
+            for p in result["predictions"]
+        ],
+        uncertain=result["uncertain"],
+        latency_ms=result["latency_ms"],
+    )
+
+
+# ---------------------------------------------------------------- Web UI
+
+
+def classify(image):
+    if image is None:
+        return None, None, ""
+    p = get_predictor()
+    result = p.predict(image)
+    label = {pred.display_name: pred.probability for pred in result["predictions"]}
+    heatmap = None
+    if p.keras_model is not None:
+        heatmap, _ = p.explain(image)
+    note = f"Answered in {result['latency_ms']:.0f} ms."
+    if result["uncertain"]:
+        note = (
+            "**Not sure about this one.** The model's confidence is low, so this may not be "
+            "one of the 101 foods it knows. " + note
+        )
+    return label, heatmap, note
+
+
+def build_ui() -> gr.Blocks:
+    with gr.Blocks(title="Food-101 Classifier") as demo:
+        gr.Markdown(
+            "# 🍜 What's on the plate?\n"
+            "Upload a food photo (or use your camera). The model picks among **101 dishes** "
+            "and shows where it looked with a Grad-CAM heatmap."
+        )
+        with gr.Row():
+            with gr.Column():
+                image = gr.Image(type="numpy", label="Your photo", sources=["upload", "webcam"])
+                button = gr.Button("Classify", variant="primary")
+            with gr.Column():
+                label = gr.Label(num_top_classes=5, label="Top 5 guesses")
+                heatmap = gr.Image(label="Where the model looked (Grad-CAM)", interactive=False)
+                note = gr.Markdown()
+        button.click(classify, inputs=image, outputs=[label, heatmap, note])
+        image.upload(classify, inputs=image, outputs=[label, heatmap, note])
+        gr.Markdown(
+            "Model: transfer learning on Food-101 · [API docs](/docs) · "
+            "[Source code](https://github.com/RamChopra1/food101-classifier)"
+        )
+    return demo
+
+
+# The API routes above are registered first, so they take priority over the UI at "/".
+app = gr.mount_gradio_app(app, build_ui(), path="/", footer_links=["api"])

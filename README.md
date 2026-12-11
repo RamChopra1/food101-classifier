@@ -45,7 +45,10 @@ project1/
 │   ├── models.py      # baseline CNN + transfer learning models
 │   ├── train.py       # two-phase training with MLflow logging
 │   ├── evaluate.py    # test-set metrics, confusion matrix, calibration, error analysis
-│   └── gradcam.py     # Grad-CAM heatmaps (where the model looks)
+│   ├── gradcam.py     # Grad-CAM heatmaps (where the model looks)
+│   ├── export.py      # SavedModel + TensorFlow Lite (fp32 / fp16 / int8) with a size/speed/accuracy report
+│   └── predict.py     # one prediction function shared by the CLI, API and web app
+├── app/main.py        # FastAPI REST API + Gradio web UI in one server
 ├── tests/             # pytest tests (use a tiny fake dataset)
 ├── models/            # saved models (not committed)
 ├── results/figures/   # charts used in this README
@@ -93,6 +96,24 @@ The official test set (25,250 images) is used only here, never for training deci
 accuracy, top-5 accuracy, macro precision/recall/F1, expected calibration error, a confusion matrix,
 the hardest and easiest classes, the most confused class pairs, the most confident mistakes, and
 Grad-CAM heatmaps. All of them are attached to the MLflow run.
+
+## Export and serving
+
+```bash
+python -m food101.export --model models/efficientnetv2b0/best.keras --out models/serving --data-dir data
+python -m food101.predict --model-dir models/serving my_lunch.jpg
+MODEL_DIR=models/serving uvicorn app.main:app --port 8080
+```
+
+| URL | What it is |
+|---|---|
+| `/` | Web app: upload or take a photo, see the top 5 dishes and a Grad-CAM heatmap |
+| `/predict` | `POST` an image, get JSON with the top 5 dishes and probabilities |
+| `/health` | Health check used by the cloud platform |
+| `/docs` | Interactive API documentation |
+
+When the top probability is below 30%, the response is flagged `uncertain`, which usually means the
+photo isn't one of the 101 foods.
 
 ## Results
 
