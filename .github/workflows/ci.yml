@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TF_CPP_MIN_LOG_LEVEL: "2"
+  MLFLOW_DISABLE_AGENT_HINT: "1"
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uvx ruff check .
+      - run: uvx ruff format --check .
+
+  test:
+    name: Tests (Python 3.12, pinned versions)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: requirements.txt
+      - name: Install
+        run: |
+          uv venv --python 3.12
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+          uv pip install -r requirements.txt
+          uv pip install -e .
+      - run: pytest -q
+
+  test-kaggle-like:
+    # Kaggle's notebooks ship an older Keras and newer Python than our pins.
+    # This job catches API differences (like the label_smoothing crash) before a GPU run does.
+    name: Tests (Python 3.13, TF 2.21, Keras 3.8, like Kaggle)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install
+        run: |
+          uv venv --python 3.13
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+          uv pip install "tensorflow==2.21.*" "keras==3.8.*" mlflow pyyaml pillow pandas \
+            matplotlib seaborn scikit-learn fastapi python-multipart httpx gradio pytest
+          uv pip install --no-deps -e .
+      - run: python -c "import keras, tensorflow as tf; print(tf.__version__, keras.__version__)"
+      - run: pytest -q
+
+  docker:
+    name: Docker image builds and serves
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: requirements-serve.txt
+      - name: Create a dummy model for the smoke test
+        run: |
+          uv venv --python 3.12
+          uv pip install -r requirements-serve.txt
+          uv pip install --no-deps -e .
+          .venv/bin/python scripts/make_dummy_model.py models/serving
+      - run: docker build -t food101:ci .
+      - name: Smoke test
+        run: |
+          docker run -d --name app -p 8080:8080 food101:ci
+          for i in $(seq 1 60); do curl -sf localhost:8080/health && break; sleep 2; done
+          curl -sf localhost:8080/health
+          python3 -c "from PIL import Image; Image.new('RGB', (120, 90), 'orange').save('food.jpg')" \
+            || .venv/bin/python -c "from PIL import Image; Image.new('RGB', (120, 90), 'orange').save('food.jpg')"
+          curl -sf -F "file=@food.jpg" localhost:8080/predict
+          curl -sf -o /dev/null localhost:8080/
+      - if: failure()
+        run: docker logs app
