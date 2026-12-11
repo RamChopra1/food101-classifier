@@ -88,7 +88,7 @@ def export(
 ) -> dict:
     model_path, out = Path(model_path), Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    model = keras.models.load_model(model_path)
+    model = keras.models.load_model(model_path, compile=False)
     image_size = int(model.input_shape[1])
     class_names = json.loads(model_path.with_name("class_names.json").read_text())
 

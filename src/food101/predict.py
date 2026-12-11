@@ -68,7 +68,7 @@ class Predictor:
         if backend == "keras":
             import keras
 
-            self.keras_model = keras.models.load_model(model_dir / "model.keras")
+            self.keras_model = keras.models.load_model(model_dir / "model.keras", compile=False)
             self.image_size = int(self.keras_model.input_shape[1])
             self._run = lambda x: self.keras_model(x, training=False).numpy()
         elif backend == "tflite":

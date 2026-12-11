@@ -158,11 +158,13 @@ def plot_history(history: dict[str, list[float]], phase2_start: int | None, path
 def measure_latency(model: keras.Model, image_size: int, runs: int = 20) -> float:
     """Median milliseconds to classify one image, the number that matters for the app."""
     x = np.random.default_rng(0).uniform(0, 255, (1, image_size, image_size, 3)).astype("float32")
-    model.predict(x, verbose=0)  # warm-up
+    # tf.function compiles the forward pass into a graph, like a serving system would.
+    forward = tf.function(lambda batch: model(batch, training=False))
+    forward(x)  # warm-up (traces the graph once)
     times = []
     for _ in range(runs):
         start = time.perf_counter()
-        model(x, training=False)
+        forward(x).numpy()
         times.append((time.perf_counter() - start) * 1000)
     return float(np.median(times))
 
@@ -244,8 +246,14 @@ def train(cfg: TrainConfig) -> dict:
             for k, v in h2.history.items():
                 history[k].extend(v)
 
+        # Re-save the best checkpoint without optimizer state. The optimizer's
+        # moment estimates are only needed to resume training, and they make the
+        # file about 3x larger than the weights alone.
+        model = keras.models.load_model(best_path, compile=False)
+        model.save(best_path)
+        compile_model(model, cfg, cfg.learning_rate, steps=1)
+
         # Final numbers on the validation set (the test set is saved for evaluate.py).
-        model = keras.models.load_model(best_path)
         val_loss, val_acc, val_top5 = model.evaluate(val_ds, verbose=0)
         results = {
             "best_val_loss": float(val_loss),
