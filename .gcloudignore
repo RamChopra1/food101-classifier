@@ -1,0 +1,17 @@
+# Files uploaded to Google Cloud Build by `gcloud run deploy --source .`
+# (gitignore syntax; keeps the upload to what the Dockerfile needs, like .dockerignore).
+/*
+!/Dockerfile
+!/requirements-serve.txt
+!/pyproject.toml
+!/src/
+!/app/
+!/models/
+/models/*
+!/models/serving/
+/models/serving/*
+!/models/serving/model.keras
+!/models/serving/class_names.json
+!/models/serving/model_fp16.tflite
+__pycache__/
+*.egg-info/

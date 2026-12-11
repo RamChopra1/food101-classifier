@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Deploy the Food-101 app to Google Cloud Run.
+#
+# Usage:
+#   PROJECT_ID=my-gcp-project ./scripts/deploy_cloud_run.sh
+#
+# Optional settings:
+#   REGION   (default us-central1)   SERVICE (default food101)
+#
+# Cloud Build builds the Docker image in Google Cloud (Intel/AMD, so the
+# CPU-only TensorFlow wheel is used), stores it in Artifact Registry, and
+# Cloud Run serves it at a public HTTPS URL. Instances scale to zero when
+# nobody is using the app, so an idle app costs nothing.
+set -euo pipefail
+
+: "${PROJECT_ID:?Set PROJECT_ID to your Google Cloud project id}"
+REGION="${REGION:-us-central1}"
+SERVICE="${SERVICE:-food101}"
+
+cd "$(dirname "$0")/.."
+
+for f in model.keras class_names.json model_fp16.tflite; do
+  if [[ ! -f "models/serving/$f" ]]; then
+    echo "Missing models/serving/$f. Export a trained model first:"
+    echo "  python -m food101.export --model models/<run>/best.keras --out models/serving"
+    exit 1
+  fi
+done
+
+echo "Classes in this model: $(python3 -c 'import json;print(len(json.load(open("models/serving/class_names.json"))))')"
+
+gcloud config set project "$PROJECT_ID" >/dev/null
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
+
+gcloud run deploy "$SERVICE" \
+  --source . \
+  --region "$REGION" \
+  --allow-unauthenticated \
+  --memory 2Gi \
+  --cpu 2 \
+  --min-instances 0 \
+  --max-instances 2 \
+  --concurrency 8 \
+  --timeout 60 \
+  --cpu-boost \
+  --set-env-vars "MODEL_BACKEND=keras,PRELOAD_MODEL=1"
+
+URL="$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')"
+echo
+echo "Deployed: $URL"
+echo "Health:   $(curl -s "$URL/health")"
