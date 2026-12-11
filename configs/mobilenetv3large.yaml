@@ -1,0 +1,14 @@
+# Transfer learning: train a new head on a frozen ImageNet backbone,
+# then fine-tune the top 30% of the backbone with a 10x smaller learning rate.
+run_name: mobilenetv3large
+model: mobilenetv3large
+image_size: 224
+batch_size: 64
+epochs: 5
+learning_rate: 0.001
+fine_tune_epochs: 8
+fine_tune_learning_rate: 0.0001
+fine_tune_fraction: 0.3
+dropout: 0.3
+label_smoothing: 0.1
+early_stopping_patience: 3

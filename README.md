@@ -37,9 +37,13 @@ intentionally left uncleaned, so some contain label noise.
 project1/
 ├── data/              # dataset (not committed)
 ├── notebooks/
-│   └── 01_data_exploration.ipynb
+│   ├── 01_data_exploration.ipynb
+│   └── 02_training_kaggle.ipynb
+├── configs/           # one YAML file per experiment
 ├── src/food101/       # reusable Python package
-│   └── data.py        # dataset discovery, splits, tf.data pipeline, augmentation
+│   ├── data.py        # dataset discovery, splits, tf.data pipeline, augmentation
+│   ├── models.py      # baseline CNN + transfer learning models
+│   └── train.py       # two-phase training with MLflow logging
 ├── tests/             # pytest tests (use a tiny fake dataset)
 ├── models/            # saved models (not committed)
 ├── results/figures/   # charts used in this README
@@ -63,6 +67,18 @@ pytest                       # runs the tests on a tiny fake dataset
 
 Download the dataset from [Kaggle](https://www.kaggle.com/datasets/dansbecker/food-101) and unzip it
 anywhere inside `data/`. The code finds the `images/` and `meta/` folders automatically.
+
+## Training
+
+```bash
+python -m food101.train --config configs/efficientnetv2b0.yaml
+python -m food101.train --config configs/baseline.yaml --set epochs=2   # override any setting
+mlflow ui --backend-store-uri sqlite:///mlflow.db                       # browse the runs
+```
+
+Full training runs on a Kaggle GPU with `notebooks/02_training_kaggle.ipynb`.
+Transfer models train in two phases: first a new classifier head on the frozen ImageNet backbone,
+then fine-tuning of the top 30% of the backbone with a 10x smaller learning rate.
 
 ## Results
 

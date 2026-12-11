@@ -1,0 +1,11 @@
+# CNN trained from scratch. Needs many more epochs than a pretrained model.
+run_name: baseline_cnn
+model: baseline
+image_size: 224
+batch_size: 64
+epochs: 25
+learning_rate: 0.001
+fine_tune_epochs: 0
+dropout: 0.4
+label_smoothing: 0.1
+early_stopping_patience: 5

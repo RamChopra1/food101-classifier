@@ -1,0 +1,8 @@
+# Tiny run to check the whole training loop works (seconds, not hours).
+run_name: smoke_test
+model: baseline
+image_size: 64
+batch_size: 4
+epochs: 1
+fine_tune_epochs: 1
+steps_per_epoch: 2
