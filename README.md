@@ -43,7 +43,9 @@ project1/
 ├── src/food101/       # reusable Python package
 │   ├── data.py        # dataset discovery, splits, tf.data pipeline, augmentation
 │   ├── models.py      # baseline CNN + transfer learning models
-│   └── train.py       # two-phase training with MLflow logging
+│   ├── train.py       # two-phase training with MLflow logging
+│   ├── evaluate.py    # test-set metrics, confusion matrix, calibration, error analysis
+│   └── gradcam.py     # Grad-CAM heatmaps (where the model looks)
 ├── tests/             # pytest tests (use a tiny fake dataset)
 ├── models/            # saved models (not committed)
 ├── results/figures/   # charts used in this README
@@ -79,6 +81,18 @@ mlflow ui --backend-store-uri sqlite:///mlflow.db                       # browse
 Full training runs on a Kaggle GPU with `notebooks/02_training_kaggle.ipynb`.
 Transfer models train in two phases: first a new classifier head on the frozen ImageNet backbone,
 then fine-tuning of the top 30% of the backbone with a 10x smaller learning rate.
+
+## Evaluation
+
+```bash
+python -m food101.evaluate --model models/efficientnetv2b0/best.keras --data-dir data \
+    --out results/efficientnetv2b0 --run-id <mlflow run id>
+```
+
+The official test set (25,250 images) is used only here, never for training decisions. Outputs:
+accuracy, top-5 accuracy, macro precision/recall/F1, expected calibration error, a confusion matrix,
+the hardest and easiest classes, the most confused class pairs, the most confident mistakes, and
+Grad-CAM heatmaps. All of them are attached to the MLflow run.
 
 ## Results
 
