@@ -1,5 +1,10 @@
 # Food-101 Image Classifier
 
+[![CI](https://github.com/RamChopra1/food101-classifier/actions/workflows/ci.yml/badge.svg)](https://github.com/RamChopra1/food101-classifier/actions/workflows/ci.yml)
+![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
+![TensorFlow](https://img.shields.io/badge/TensorFlow-Keras%203-orange)
+![MLflow](https://img.shields.io/badge/tracking-MLflow-0194E2)
+
 An end-to-end deep learning system that recognizes 101 kinds of food from a photo.
 Built with TensorFlow/Keras, tracked with MLflow, and served through a REST API and web app
 in a Docker container on Google Cloud Run.
@@ -53,6 +58,7 @@ project1/
 ├── scripts/deploy_cloud_run.sh
 ├── docs/DEPLOYMENT.md # Cloud Run setup and architecture
 ├── Makefile           # make test / lint / serve / docker-build / deploy
+├── .github/workflows/ci.yml  # lint, tests (pinned + Kaggle-like versions), Docker smoke test
 ├── tests/             # pytest tests (use a tiny fake dataset)
 ├── models/            # saved models (not committed)
 ├── results/figures/   # charts used in this README
