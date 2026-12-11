@@ -118,13 +118,25 @@ def make_optimizer(lr: float, steps: int, weight_decay: float) -> keras.optimize
     return keras.optimizers.AdamW(learning_rate=schedule, weight_decay=weight_decay)
 
 
+def one_hot(ds, num_classes: int):
+    """Turn integer labels (e.g. 7) into one-hot vectors ([0, ..., 1, ..., 0]).
+
+    Label smoothing then softens these targets slightly (e.g. 0.9 for the true
+    class, the rest spread over the others), which stops the model from becoming
+    over-confident on noisy training labels.
+    """
+    return ds.map(lambda x, y: (x, tf.one_hot(y, num_classes)), num_parallel_calls=tf.data.AUTOTUNE)
+
+
 def compile_model(model, cfg: TrainConfig, lr: float, steps: int) -> None:
     model.compile(
         optimizer=make_optimizer(lr, steps, cfg.weight_decay),
-        loss=keras.losses.SparseCategoricalCrossentropy(label_smoothing=cfg.label_smoothing),
+        # Labels are one-hot (see `one_hot`), because label smoothing on integer
+        # labels is missing from older Keras releases such as Kaggle's.
+        loss=keras.losses.CategoricalCrossentropy(label_smoothing=cfg.label_smoothing),
         metrics=[
-            keras.metrics.SparseCategoricalAccuracy(name="accuracy"),
-            keras.metrics.SparseTopKCategoricalAccuracy(k=5, name="top5_accuracy"),
+            keras.metrics.CategoricalAccuracy(name="accuracy"),
+            keras.metrics.TopKCategoricalAccuracy(k=5, name="top5_accuracy"),
         ],
     )
 
@@ -177,6 +189,8 @@ def train(cfg: TrainConfig) -> dict:
         train_ds = train_ds.take(cfg.steps_per_epoch)
         val_ds = val_ds.take(cfg.steps_per_epoch)
     class_names = ds["class_names"]
+    train_ds = one_hot(train_ds, len(class_names))
+    val_ds = one_hot(val_ds, len(class_names))
     steps = cfg.steps_per_epoch or len(ds["splits"]["train"]) // cfg.batch_size
 
     augmentation = data.build_augmentation(cfg.seed) if cfg.augment else None
