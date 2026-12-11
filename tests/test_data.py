@@ -55,3 +55,23 @@ def test_augmentation_keeps_shape():
     aug = data.build_augmentation()
     batch = np.random.default_rng(0).uniform(0, 255, size=(2, 64, 64, 3)).astype("float32")
     assert aug(batch, training=True).shape == batch.shape
+
+
+def test_cached_pipeline_matches_uncached(fake_food101):
+    root = data.find_dataset_root(fake_food101)
+    split = data.read_split(root, "test", CLASSES)
+    plain = data.make_dataset(split, image_size=32, batch_size=4)
+    cached = data.make_dataset(split, image_size=32, batch_size=4, cache=True)
+    for _ in range(2):  # second pass reads from the cache
+        for (x1, y1), (x2, y2) in zip(plain, cached, strict=True):
+            np.testing.assert_array_equal(x1.numpy(), x2.numpy())
+            np.testing.assert_array_equal(y1.numpy(), y2.numpy())
+            assert x2.dtype.name == "float32"
+
+
+def test_cached_training_pipeline_reshuffles(fake_food101):
+    out = data.load_food101(fake_food101, image_size=32, batch_size=4, cache=True)
+    epoch1 = np.concatenate([y.numpy() for _, y in out["train"]])
+    epoch2 = np.concatenate([y.numpy() for _, y in out["train"]])
+    assert len(epoch1) == len(epoch2) > 0
+    assert not np.array_equal(epoch1, epoch2)
