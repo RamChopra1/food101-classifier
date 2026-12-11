@@ -1,0 +1,15 @@
+# Only what the web app needs at runtime (no Jupyter, MLflow, pytest...).
+# Regenerate requirements-serve.txt with:
+#   uv pip compile requirements-serve.in -o requirements-serve.txt --universal --python-version 3.12
+
+# CPU-only TensorFlow on Intel/AMD servers (Cloud Run): no GPU libraries, much smaller.
+tensorflow-cpu==2.22.0 ; platform_machine == "x86_64"
+tensorflow==2.22.0 ; platform_machine != "x86_64"
+keras==3.16.0
+numpy
+pillow
+matplotlib
+fastapi
+uvicorn[standard]
+python-multipart
+gradio==6.33.0

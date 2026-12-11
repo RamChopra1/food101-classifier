@@ -11,6 +11,7 @@ Settings (environment variables):
     MODEL_DIR        folder written by `python -m food101.export` (default: models/serving)
     MODEL_BACKEND    "keras" (default, supports Grad-CAM) or "tflite"
     TFLITE_VARIANT   "fp16" (default), "fp32" or "int8"
+    PRELOAD_MODEL    "1" to load the model at startup instead of on the first request
 """
 
 from __future__ import annotations
@@ -149,6 +150,10 @@ def build_ui() -> gr.Blocks:
         )
     return demo
 
+
+if os.environ.get("PRELOAD_MODEL") == "1":
+    # Load the model while the container starts, so the first visitor doesn't wait.
+    get_predictor()
 
 # The API routes above are registered first, so they take priority over the UI at "/".
 app = gr.mount_gradio_app(app, build_ui(), path="/", footer_links=["api"])

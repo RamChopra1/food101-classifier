@@ -1,0 +1,11 @@
+# Send only what the image needs to Docker (smaller, faster builds; no secrets).
+*
+!Dockerfile
+!requirements-serve.txt
+!pyproject.toml
+!src/**
+!app/**
+!models/serving/model.keras
+!models/serving/class_names.json
+!models/serving/model_fp16.tflite
+**/__pycache__

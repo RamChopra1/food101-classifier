@@ -49,6 +49,10 @@ project1/
 │   ├── export.py      # SavedModel + TensorFlow Lite (fp32 / fp16 / int8) with a size/speed/accuracy report
 │   └── predict.py     # one prediction function shared by the CLI, API and web app
 ├── app/main.py        # FastAPI REST API + Gradio web UI in one server
+├── Dockerfile         # slim CPU image for serving (Cloud Run)
+├── scripts/deploy_cloud_run.sh
+├── docs/DEPLOYMENT.md # Cloud Run setup and architecture
+├── Makefile           # make test / lint / serve / docker-build / deploy
 ├── tests/             # pytest tests (use a tiny fake dataset)
 ├── models/            # saved models (not committed)
 ├── results/figures/   # charts used in this README
@@ -114,6 +118,17 @@ MODEL_DIR=models/serving uvicorn app.main:app --port 8080
 
 When the top probability is below 30%, the response is flagged `uncertain`, which usually means the
 photo isn't one of the 101 foods.
+
+## Deployment
+
+The app runs as a Docker container on Google Cloud Run (2 vCPU, 2 GiB, scales to zero when idle).
+
+```bash
+make docker-build && make docker-run       # same container, locally
+PROJECT_ID=<gcp-project> make deploy       # build in Cloud Build and deploy to Cloud Run
+```
+
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for one-time setup and the architecture.
 
 ## Results
 
