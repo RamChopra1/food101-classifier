@@ -110,9 +110,15 @@ def predict(file: Annotated[UploadFile, File(description="A JPEG or PNG photo")]
 # ---------------------------------------------------------------- Web UI
 
 
+NO_PHOTO = (
+    "**No photo yet.** Upload one, or open the camera, allow access and press the "
+    "**📷 button** on the video to take the picture."
+)
+
+
 def classify(image):
     if image is None:
-        return None, None, ""
+        return None, None, NO_PHOTO
     p = get_predictor()
     result = p.predict(image)
     label = {pred.display_name: pred.probability for pred in result["predictions"]}
@@ -133,11 +139,23 @@ def build_ui() -> gr.Blocks:
         gr.Markdown(
             "# 🍜 What's on the plate?\n"
             "Upload a food photo (or use your camera). The model picks among **101 dishes** "
-            "and shows where it looked with a Grad-CAM heatmap."
+            "and shows where it looked with a Grad-CAM heatmap.\n\n"
+            "**Using the camera:** click the camera icon under the photo box, then "
+            "*Click to Access Webcam*, and allow access if your browser asks. Press the 📷 button "
+            "on the video to take the picture. The answer appears by itself."
         )
         with gr.Row():
             with gr.Column():
-                image = gr.Image(type="numpy", label="Your photo", sources=["upload", "webcam"])
+                image = gr.Image(
+                    type="numpy",
+                    label="Your photo",
+                    sources=["upload", "webcam"],
+                    # Phones: prefer the back camera. No mirroring, so text and plates look right.
+                    webcam_options=gr.WebcamOptions(
+                        mirror=False,
+                        constraints={"video": {"facingMode": {"ideal": "environment"}}},
+                    ),
+                )
                 button = gr.Button("Classify", variant="primary")
             with gr.Column():
                 label = gr.Label(num_top_classes=5, label="Top 5 guesses")
