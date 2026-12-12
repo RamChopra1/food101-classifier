@@ -59,12 +59,17 @@ def relocate(
     return changed
 
 
-def _score(run) -> tuple[float, str]:
-    """Test accuracy if the run was evaluated, otherwise validation accuracy."""
-    for metric in ("test_accuracy", "best_val_accuracy"):
-        if metric in run.data.metrics:
-            return run.data.metrics[metric], metric
-    return float("-inf"), "none"
+SELECTION_METRIC = "best_val_accuracy"
+
+
+def _score(run) -> float | None:
+    """Validation accuracy, the one score every finished run has.
+
+    All runs must be compared on the same metric: a model that was scored on the
+    test set can't be ranked against one that only has a validation score. Choosing
+    on validation data also keeps the test score an honest final estimate.
+    """
+    return run.data.metrics.get(SELECTION_METRIC)
 
 
 def best_run(experiment: str = "food101"):
@@ -73,17 +78,19 @@ def best_run(experiment: str = "food101"):
     if exp is None:
         raise ValueError(f"No MLflow experiment named {experiment!r}")
     runs = client.search_runs([exp.experiment_id], filter_string="attributes.status = 'FINISHED'")
-    runs = [r for r in runs if _score(r)[1] != "none"]
+    runs = [r for r in runs if _score(r) is not None]
     if not runs:
-        raise ValueError("No finished runs with accuracy metrics")
-    return max(runs, key=lambda r: _score(r)[0])
+        raise ValueError(f"No finished runs with the {SELECTION_METRIC} metric")
+    return max(runs, key=_score)
 
 
 def promote(experiment: str = "food101", run_id: str | None = None) -> dict:
     """Register a run's model (the best one by default) and point the "champion" alias at it."""
     client = MlflowClient()
     run = client.get_run(run_id) if run_id else best_run(experiment)
-    score, metric = _score(run)
+    score, metric = _score(run), SELECTION_METRIC
+    if score is None:
+        raise ValueError(f"Run {run.info.run_id} has no {metric} metric")
     version = mlflow.register_model(
         f"runs:/{run.info.run_id}/model",
         MODEL_NAME,

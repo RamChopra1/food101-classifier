@@ -1,5 +1,5 @@
 # CNN trained from scratch. Needs many more epochs than a pretrained model.
-run_name: baseline_cnn
+run_name: baseline
 model: baseline
 image_size: 224
 batch_size: 64

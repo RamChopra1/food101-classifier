@@ -2,6 +2,7 @@
 fix paths, promote the best run to "champion", and export it for serving."""
 
 import shutil
+from pathlib import Path
 
 import mlflow
 import pytest
@@ -71,3 +72,25 @@ def test_export_champion_writes_serving_files(copied_tracking, fake_food101):
     for name in ["model.keras", "class_names.json", "model_fp16.tflite", "champion.json"]:
         assert (out / name).exists(), name
     assert "accuracy" in report["keras"]
+
+
+def test_best_run_compares_every_run_on_validation_accuracy(tmp_path, monkeypatch):
+    """A test score on a weaker model must not beat a stronger, not-yet-tested one."""
+    uri = f"sqlite:///{tmp_path / 'mlflow.db'}"
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", uri)
+    mlflow.set_tracking_uri(uri)
+    mlflow.create_experiment("food101", artifact_location=str(tmp_path / "artifacts"))
+    mlflow.set_experiment("food101")
+    with mlflow.start_run(run_name="small"):
+        mlflow.log_metrics({"best_val_accuracy": 0.74, "test_accuracy": 0.79})
+    with mlflow.start_run(run_name="large"):
+        mlflow.log_metric("best_val_accuracy", 0.78)
+    assert registry.best_run().info.run_name == "large"
+
+
+def test_config_run_names_match_file_names():
+    """The training notebook finds each run and its model folder by config name."""
+    configs = list((Path(__file__).parent.parent / "configs").glob("*.yaml"))
+    assert configs
+    for path in configs:
+        assert TrainConfig.from_yaml(path).run_name == path.stem
