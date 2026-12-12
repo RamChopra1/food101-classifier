@@ -150,7 +150,40 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for one-time setup and the architec
 
 ## Results
 
-_Coming soon: model comparison table, training curves, confusion matrix and Grad-CAM examples._
+All four models were trained on Kaggle (T4 GPU) with the same data split, and compared in MLflow.
+
+| Model | Val. accuracy | Val. top-5 | Test accuracy | Test top-5 | Parameters | Size |
+|---|---|---|---|---|---|---|
+| **ConvNeXt-Tiny (champion)** | **78.6%** | **93.8%** | pending | pending | 27.9M | 112 MB |
+| MobileNetV3-Large | 74.0% | 92.1% | 79.5% | 95.0% | 3.1M | 13 MB |
+| EfficientNetV2-B0 | 73.8% | 91.8% | 79.3% | 94.8% | 6.0M | 25 MB |
+| CNN from scratch | 61.3% | 85.5% | pending | pending | 1.2M | 5 MB |
+
+- The champion is chosen on **validation** accuracy, so the test set stays an honest final check.
+- **Transfer learning** added 12 to 17 points of validation accuracy over the CNN built from scratch.
+- **MobileNetV3** comes within 5 points of the champion at about a ninth of its size.
+- Test scores are higher than validation scores. Food-101's training images, which the validation
+  set comes from, contain some wrong labels, while its test images were manually reviewed.
+
+### Training the champion
+
+Accuracy jumps when the top layers of the pretrained network are unfrozen for fine-tuning.
+After that, training accuracy keeps climbing while validation accuracy levels off, a sign of overfitting.
+
+![ConvNeXt-Tiny loss and accuracy per epoch](results/figures/convnexttiny_training_curves.png)
+
+### What the model looks at
+
+Grad-CAM heatmaps for MobileNetV3 on test photos (top: true label, bottom: prediction).
+
+![Grad-CAM heatmaps on eight test photos](results/figures/mobilenetv3large_gradcam.jpg)
+
+### Where it goes wrong
+
+MobileNetV3's most common mistakes on the test set are between foods that look alike,
+such as steak and filet mignon.
+
+![Most confused pairs of foods](results/figures/mobilenetv3large_confused_pairs.png)
 
 ## Live demo
 
