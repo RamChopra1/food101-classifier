@@ -132,7 +132,7 @@ def test_web_ui_classify_returns_label_heatmap_and_note(client):
     assert len(label) == len(CLASSES)
     assert heatmap.shape == (64, 64, 3)
     assert "ms" in note
-    assert main.classify(None) == (None, None, "")
+    assert main.classify(None) == (None, None, main.NO_PHOTO)
 
 
 def test_to_float32_keeps_weights_and_predictions():
