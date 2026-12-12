@@ -133,3 +133,26 @@ def test_web_ui_classify_returns_label_heatmap_and_note(client):
     assert heatmap.shape == (64, 64, 3)
     assert "ms" in note
     assert main.classify(None) == (None, None, "")
+
+
+def test_to_float32_keeps_weights_and_predictions():
+    """GPU training saves models in mixed precision; serving needs plain float32."""
+    import keras
+
+    keras.mixed_precision.set_global_policy("mixed_float16")
+    try:
+        mixed, _ = models.build_model("mobilenetv3large", len(CLASSES), image_size=64, weights=None)
+    finally:
+        keras.mixed_precision.set_global_policy("float32")
+    converted = export.to_float32(mixed)
+
+    def compute_dtypes(model):
+        found = {model.compute_dtype}
+        for layer in getattr(model, "layers", []):
+            found |= compute_dtypes(layer)
+        return found
+
+    assert "float16" in compute_dtypes(mixed)
+    assert compute_dtypes(converted) == {"float32"}
+    image = np.random.default_rng(0).uniform(0, 255, (1, 64, 64, 3)).astype("float32")
+    np.testing.assert_allclose(converted(image), mixed(image), atol=0.01)
