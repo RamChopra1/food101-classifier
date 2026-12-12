@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -65,12 +66,21 @@ class Predictor:
         self.backend = backend
         self.uncertain_below = uncertain_below
         self.keras_model = None
+        # One prediction at a time keeps memory use flat when several people use the app.
+        self._lock = threading.Lock()
         if backend == "keras":
             import keras
 
             self.keras_model = keras.models.load_model(model_dir / "model.keras", compile=False)
             self.image_size = int(self.keras_model.input_shape[1])
-            self._run = lambda x: self.keras_model(x, training=False).numpy()
+            # Compiling the forward pass into a graph makes it faster than eager mode.
+            shape = (1, self.image_size, self.image_size, 3)
+            graph = tf.function(
+                lambda x: self.keras_model(x, training=False),
+                input_signature=[tf.TensorSpec(shape, tf.float32)],
+            )
+            self._run = lambda x: graph(x).numpy()
+            self._run(np.zeros(shape, dtype="float32"))  # compile now, not on the first request
         elif backend == "tflite":
             from food101.export import TFLiteModel
 
@@ -88,7 +98,8 @@ class Predictor:
     def predict(self, source, top_k: int = 5) -> dict:
         start = time.perf_counter()
         image = self.preprocess(load_rgb(source))
-        probs = np.asarray(self._run(image[None]), dtype="float32")[0]
+        with self._lock:
+            probs = np.asarray(self._run(image[None]), dtype="float32")[0]
         top = np.argsort(probs)[::-1][:top_k]
         predictions = [Prediction(self.class_names[i], float(probs[i])) for i in top]
         return {
@@ -104,7 +115,8 @@ class Predictor:
         from food101.gradcam import gradcam, overlay
 
         image = self.preprocess(load_rgb(source))
-        heatmap, index, probs = gradcam(self.keras_model, image)
+        with self._lock:
+            heatmap, index, probs = gradcam(self.keras_model, image)
         return overlay(image, heatmap), Prediction(self.class_names[index], float(probs[index]))
 
 

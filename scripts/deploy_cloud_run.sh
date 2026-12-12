@@ -10,7 +10,8 @@
 # Cloud Build builds the Docker image in Google Cloud (Intel/AMD, so the
 # CPU-only TensorFlow wheel is used), stores it in Artifact Registry, and
 # Cloud Run serves it at a public HTTPS URL. Instances scale to zero when
-# nobody is using the app, so an idle app costs nothing.
+# nobody is using the app. One instance at most: when Cloud Run added a second
+# one under load, page files were sent to it before it was ready and failed.
 set -euo pipefail
 
 : "${PROJECT_ID:?Set PROJECT_ID to your Google Cloud project id}"
@@ -36,11 +37,11 @@ gcloud run deploy "$SERVICE" \
   --source . \
   --region "$REGION" \
   --allow-unauthenticated \
-  --memory 2Gi \
+  --memory 4Gi \
   --cpu 2 \
   --min-instances 0 \
-  --max-instances 2 \
-  --concurrency 8 \
+  --max-instances 1 \
+  --concurrency 80 \
   --timeout 60 \
   --cpu-boost \
   --set-env-vars "MODEL_BACKEND=keras,PRELOAD_MODEL=1"

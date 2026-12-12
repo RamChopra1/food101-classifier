@@ -139,7 +139,7 @@ photo isn't one of the 101 foods.
 
 ## Deployment
 
-The app runs as a Docker container on Google Cloud Run (2 vCPU, 2 GiB, scales to zero when idle).
+The app runs as a Docker container on Google Cloud Run (2 vCPU, 4 GiB, scales to zero when idle).
 
 ```bash
 make docker-build && make docker-run       # same container, locally

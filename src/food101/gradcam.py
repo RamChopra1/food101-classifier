@@ -37,20 +37,20 @@ def gradcam(model: keras.Model, image: np.ndarray, class_index: int | None = Non
     `image` is a single (H, W, 3) array of 0-255 pixels. `heatmap` is (h, w)
     with values in 0-1. If `class_index` is None, the top prediction is used.
 
-    Our models are simple chains of layers, so we run them layer by layer and
-    record the gradient at the feature map.
+    Our models are simple chains of layers, so we run them layer by layer.
+    Gradients are only recorded after the feature map: recording the whole
+    network would keep every intermediate result in memory for no benefit.
     """
     target = _feature_layer_index(model)
     x = tf.convert_to_tensor(image[None].astype("float32"))
-    with tf.GradientTape() as tape:
-        features = None
-        for i, layer in enumerate(model.layers[1:], start=1):
-            if layer.name in SKIP_AT_INFERENCE:
-                continue
+    for layer in model.layers[1 : target + 1]:
+        if layer.name not in SKIP_AT_INFERENCE:
             x = layer(x, training=False)
-            if i == target:
-                features = x
-                tape.watch(features)
+    features = x
+    with tf.GradientTape(watch_accessed_variables=False) as tape:
+        tape.watch(features)
+        for layer in model.layers[target + 1 :]:
+            x = layer(x, training=False)
         probs = tf.cast(x, tf.float32)
         if class_index is None:
             class_index = int(tf.argmax(probs[0]))
