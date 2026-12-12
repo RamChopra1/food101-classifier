@@ -15,7 +15,7 @@ Browser / API client ──HTTPS──▶ Cloud Run service "food101"
 
 | Setting | Value | Why |
 |---|---|---|
-| CPU / memory | 2 vCPU / 2 GiB | The model plus TensorFlow use about 400 MB. 2 vCPUs keep predictions fast. |
+| CPU / memory | 2 vCPU / 4 GiB | With ConvNeXt, the app uses about 1 GB. 2 GiB ran out of memory in testing, so this leaves headroom. |
 | Min / max instances | 0 / 2 | Scales to zero when idle, and the cap keeps costs bounded. |
 | Concurrency | 8 | Requests one container handles at once. |
 | Startup CPU boost | on | Extra CPU while TensorFlow and the model load (cold start). |

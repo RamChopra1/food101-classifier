@@ -83,13 +83,14 @@ def health() -> HealthResponse:
 
 
 @app.post("/predict", response_model=PredictResponse, tags=["model"])
-async def predict(file: Annotated[UploadFile, File(description="A JPEG or PNG photo")]):
+def predict(file: Annotated[UploadFile, File(description="A JPEG or PNG photo")]):
     """Top-5 dishes for an uploaded photo.
 
     `uncertain` is true when the top probability is low, which often means the
     photo is not one of the 101 foods the model knows.
     """
-    content = await file.read()
+    # A plain `def` runs in a worker thread, so a prediction doesn't block other requests.
+    content = file.file.read()
     if len(content) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, "Image too large (max 10 MB)")
     try:

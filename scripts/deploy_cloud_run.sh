@@ -36,11 +36,11 @@ gcloud run deploy "$SERVICE" \
   --source . \
   --region "$REGION" \
   --allow-unauthenticated \
-  --memory 2Gi \
+  --memory 4Gi \
   --cpu 2 \
   --min-instances 0 \
   --max-instances 2 \
-  --concurrency 8 \
+  --concurrency 80 \
   --timeout 60 \
   --cpu-boost \
   --set-env-vars "MODEL_BACKEND=keras,PRELOAD_MODEL=1"
