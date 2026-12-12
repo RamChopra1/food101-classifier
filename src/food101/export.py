@@ -53,6 +53,31 @@ def strip_augmentation(model: keras.Model) -> keras.Model:
     return keras.Model(inputs, x, name=model.name)
 
 
+def to_float32(model: keras.Model) -> keras.Model:
+    """Return the same network computing in 32-bit floats everywhere.
+
+    On a GPU we train in mixed precision (16-bit math, 32-bit weights) for speed.
+    Keras saves that setting with the model, but CPUs gain nothing from it and
+    TensorFlow Lite can't convert 16-bit ops. The weights were 32-bit all along,
+    so only the calculation type changes.
+    """
+
+    def fix(value):
+        if isinstance(value, dict):
+            return {k: fix(v) for k, v in value.items()}
+        if isinstance(value, (list, tuple)):
+            return type(value)(fix(v) for v in value)
+        return "float32" if value == "mixed_float16" else value
+
+    config = model.get_config()
+    fixed = fix(config)
+    if fixed == config:
+        return model
+    converted = model.__class__.from_config(fixed)
+    converted.set_weights(model.get_weights())
+    return converted
+
+
 def convert_tflite(saved_model_dir: Path, variant: str) -> bytes:
     converter = tf.lite.TFLiteConverter.from_saved_model(str(saved_model_dir))
     if variant == "fp16":
@@ -106,7 +131,7 @@ def export(
 ) -> dict:
     model_path, out = Path(model_path), Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    model = strip_augmentation(keras.models.load_model(model_path, compile=False))
+    model = to_float32(strip_augmentation(keras.models.load_model(model_path, compile=False)))
     image_size = int(model.input_shape[1])
     class_names = json.loads(model_path.with_name("class_names.json").read_text())
 
