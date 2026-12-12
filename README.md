@@ -9,7 +9,10 @@ An end-to-end deep learning system that recognizes 101 kinds of food from a phot
 Built with TensorFlow/Keras, tracked with MLflow, and served through a REST API and web app
 in a Docker container on Google Cloud Run.
 
-> **Status:** in progress. Final project for Intro to Neural Networks (demo on 18 Dec 2026).
+**[Live demo](https://food101-75g67xovfq-uc.a.run.app)** · 83.1% accuracy (96.2% top-5) on 25,250 unseen test photos ·
+[Model card](MODEL_CARD.md)
+
+> Final project for Intro to Neural Networks (demo on 18 Dec 2026).
 
 ## Highlights
 
@@ -154,10 +157,10 @@ All four models were trained on Kaggle (T4 GPU) with the same data split, and co
 
 | Model | Val. accuracy | Val. top-5 | Test accuracy | Test top-5 | Parameters | Size |
 |---|---|---|---|---|---|---|
-| **ConvNeXt-Tiny (champion)** | **78.6%** | **93.8%** | pending | pending | 27.9M | 112 MB |
+| **ConvNeXt-Tiny (champion)** | **78.6%** | **93.8%** | **83.1%** | **96.2%** | 27.9M | 112 MB |
 | MobileNetV3-Large | 74.0% | 92.1% | 79.5% | 95.0% | 3.1M | 13 MB |
 | EfficientNetV2-B0 | 73.8% | 91.8% | 79.3% | 94.8% | 6.0M | 25 MB |
-| CNN from scratch | 61.3% | 85.5% | pending | pending | 1.2M | 5 MB |
+| CNN from scratch | 61.3% | 85.5% | 66.6% | 89.3% | 1.2M | 5 MB |
 
 - The champion is chosen on **validation** accuracy, so the test set stays an honest final check.
 - **Transfer learning** added 12 to 17 points of validation accuracy over the CNN built from scratch.
@@ -174,20 +177,30 @@ After that, training accuracy keeps climbing while validation accuracy levels of
 
 ### What the model looks at
 
-Grad-CAM heatmaps for MobileNetV3 on test photos (top: true label, bottom: prediction).
+Grad-CAM heatmaps for the champion on test photos (top: true label, bottom: prediction).
 
-![Grad-CAM heatmaps on eight test photos](results/figures/mobilenetv3large_gradcam.jpg)
+![Grad-CAM heatmaps on eight test photos](results/figures/convnexttiny_gradcam.jpg)
 
 ### Where it goes wrong
 
-MobileNetV3's most common mistakes on the test set are between foods that look alike,
-such as steak and filet mignon.
+The champion's most common mistakes are between foods that look alike. Steak is the hardest class:
+19% of steak photos are called filet mignon.
 
-![Most confused pairs of foods](results/figures/mobilenetv3large_confused_pairs.png)
+![Most confused pairs of foods](results/figures/convnexttiny_confused_pairs.png)
+
+See the [model card](MODEL_CARD.md) for strengths, limits and how far to trust the confidence scores.
 
 ## Live demo
 
-_Coming soon._
+**Try it: https://food101-75g67xovfq-uc.a.run.app** (API docs at [`/docs`](https://food101-75g67xovfq-uc.a.run.app/docs))
+
+The app shuts down when nobody is using it, so the first visit can take up to a minute to load.
+
+![The web app classifying a photo, with a Grad-CAM heatmap](results/figures/app_screenshot.jpg)
+
+```bash
+curl -F "file=@my_photo.jpg" https://food101-75g67xovfq-uc.a.run.app/predict
+```
 
 ## Tech stack
 
