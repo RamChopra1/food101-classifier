@@ -25,6 +25,7 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from food101 import __version__
+from food101.dishes import DISHES
 from food101.predict import Predictor
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -116,6 +117,9 @@ NO_PHOTO = (
 )
 
 
+FOOD_LIST = " · ".join(DISHES)
+
+
 def classify(image):
     if image is None:
         return None, None, NO_PHOTO
@@ -142,7 +146,8 @@ def build_ui() -> gr.Blocks:
             "and shows where it looked with a Grad-CAM heatmap.\n\n"
             "**Using the camera:** click the camera icon under the photo box, then "
             "*Click to Access Webcam*, and allow access if your browser asks. Press the 📷 button "
-            "on the video to take the picture. The answer appears by itself."
+            "on the video to take the picture. The answer appears by itself.\n\n"
+            "**Tip:** fill the frame with one dish. A roughly square photo works best."
         )
         with gr.Row():
             with gr.Column():
@@ -163,6 +168,11 @@ def build_ui() -> gr.Blocks:
                 note = gr.Markdown()
         button.click(classify, inputs=image, outputs=[label, heatmap, note])
         image.upload(classify, inputs=image, outputs=[label, heatmap, note])
+        with gr.Accordion("Which 101 dishes does it know?", open=False):
+            gr.Markdown(
+                "The model always picks one of these, so a dish that isn't listed (penne, for "
+                "example) gets the closest match.\n\n" + FOOD_LIST
+            )
         gr.Markdown(
             "Model: transfer learning on Food-101 · [API docs](/docs) · "
             "[Source code](https://github.com/RamChopra1/food101-classifier)"
