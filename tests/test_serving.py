@@ -156,3 +156,21 @@ def test_to_float32_keeps_weights_and_predictions():
     assert compute_dtypes(converted) == {"float32"}
     image = np.random.default_rng(0).uniform(0, 255, (1, 64, 64, 3)).astype("float32")
     np.testing.assert_allclose(converted(image), mixed(image), atol=0.01)
+
+
+def test_trim_black_bars():
+    from food101.predict import trim_black_bars
+
+    photo = np.full((60, 80, 3), 120, dtype="uint8")
+    screenshot = np.zeros((200, 100, 3), dtype="uint8")
+    screenshot[70:130, 10:90] = photo
+    np.testing.assert_array_equal(trim_black_bars(screenshot), photo)
+    np.testing.assert_array_equal(trim_black_bars(photo), photo)
+    night = np.zeros((50, 50, 3), dtype="uint8")
+    assert trim_black_bars(night).shape == night.shape
+
+
+def test_dish_list_has_101_unique_names():
+    from food101.dishes import DISHES
+
+    assert len(DISHES) == len(set(DISHES)) == 101

@@ -47,6 +47,21 @@ def load_rgb(source) -> np.ndarray:
     return np.asarray(image.convert("RGB"))
 
 
+def trim_black_bars(image: np.ndarray, threshold: int = 16, min_keep: float = 0.2) -> np.ndarray:
+    """Cut black bars off the edges, as in phone screenshots of a photo.
+
+    Photos are squeezed into a square for the model, so bars waste most of that
+    square and distort the food. If almost nothing would be left (a very dark
+    photo), the image is returned unchanged.
+    """
+    bright = image.max(axis=2) > threshold
+    rows = np.flatnonzero(bright.mean(axis=1) > 0.05)
+    cols = np.flatnonzero(bright.mean(axis=0) > 0.05)
+    if len(rows) < min_keep * image.shape[0] or len(cols) < min_keep * image.shape[1]:
+        return image
+    return image[rows[0] : rows[-1] + 1, cols[0] : cols[-1] + 1]
+
+
 class Predictor:
     """Loads the exported model once and answers predictions quickly.
 
@@ -91,7 +106,9 @@ class Predictor:
             raise ValueError("backend must be 'keras' or 'tflite'")
 
     def preprocess(self, image: np.ndarray) -> np.ndarray:
-        """Resize exactly like the training pipeline (antialiased bilinear, 0-255 floats)."""
+        """Trim black bars, then resize exactly like the training pipeline
+        (antialiased bilinear, 0-255 floats)."""
+        image = trim_black_bars(image)
         resized = tf.image.resize(image, (self.image_size, self.image_size), antialias=True)
         return resized.numpy().astype("float32")
 
