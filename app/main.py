@@ -12,7 +12,7 @@ Settings (environment variables):
     MODEL_BACKEND    "keras" (default, supports Grad-CAM) or "tflite"
     TFLITE_VARIANT   "fp16" (default), "fp32" or "int8"
     PRELOAD_MODEL    "1" to load the model at startup instead of on the first request
-    ANTHROPIC_API_KEY  turns on the optional "second opinion" (see food101/second_opinion.py)
+    GEMINI_API_KEY   turns on the optional "second opinion" (see food101/second_opinion.py)
 """
 
 from __future__ import annotations
@@ -118,9 +118,10 @@ def predict(file: Annotated[UploadFile, File(description="A JPEG or PNG photo")]
 
 @app.post("/second-opinion", response_model=Opinion, tags=["outside AI"])
 def second_opinion(file: Annotated[UploadFile, File(description="A JPEG or PNG photo")]):
-    """Any dish, named by an outside AI (Claude), not by this project's model.
+    """Any dish, named by an outside AI (Google's Gemini), not by this project's model.
 
-    The photo is sent to Anthropic. Limited to a number of requests per day.
+    The photo is sent to Google, which may review it and use it to improve its products.
+    Limited to a number of requests per day.
     """
     if not is_enabled():
         raise HTTPException(503, "The second opinion is not set up on this server")
@@ -175,9 +176,9 @@ def ask_outside_ai(image):
     except SecondOpinionError as exc:
         return f"**Second opinion:** {exc}"
     if not opinion.is_food:
-        return "**Outside AI (Claude):** I don't see any food in this photo."
+        return "**Outside AI (Gemini):** I don't see any food in this photo."
     return (
-        f"**Outside AI (Claude): {opinion.dish}** ({opinion.confidence} confidence)\n\n"
+        f"**Outside AI (Gemini): {opinion.dish}** ({opinion.confidence} confidence)\n\n"
         f"{opinion.reason}"
     )
 
@@ -216,9 +217,11 @@ def build_ui() -> gr.Blocks:
             with gr.Group():
                 gr.Markdown(
                     "### Not one of the 101 dishes?\n"
-                    "An outside AI (Claude) can name almost any food. Its answer is separate from "
-                    "this project's own model. Your photo is sent to Anthropic when you press "
-                    "the button.",
+                    "An outside AI (Google's Gemini) can name almost any food. Its answer is "
+                    "separate from this project's own model.\n\n"
+                    "Pressing the button sends your photo to Google, whose staff may review it and "
+                    "use it to improve their products. Send food only, no people or private "
+                    "details. For visitors 18 or older, outside the EEA, UK and Switzerland.",
                     padding=True,
                 )
                 ask = gr.Button("Ask AI for a second opinion")

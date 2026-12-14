@@ -1,12 +1,12 @@
-"""Ask an outside AI (Claude) to name any dish, as a second opinion.
+"""Ask an outside AI (Google's Gemini) to name any dish, as a second opinion.
 
 Our own model only knows 101 dishes. This module is separate from it on purpose:
 it never changes or replaces the model's answer, and the app labels its result
 as coming from an outside AI.
 
-It is off unless ANTHROPIC_API_KEY is set. Settings (environment variables):
-    ANTHROPIC_API_KEY      the secret key (on Cloud Run: from Secret Manager)
-    SECOND_OPINION_MODEL   which Claude model to ask (default: claude-opus-5-5)
+It is off unless GEMINI_API_KEY is set. Settings (environment variables):
+    GEMINI_API_KEY         the secret key (on Cloud Run: from Secret Manager)
+    SECOND_OPINION_MODEL   which Gemini model to ask (default: gemini-3.5-flash-lite)
     SECOND_OPINION_DAILY   most requests allowed per UTC day (default: 50)
 """
 
@@ -20,14 +20,14 @@ import threading
 from datetime import UTC, datetime
 from typing import Literal
 
-import anthropic
 import numpy as np
+from google import genai
 from PIL import Image
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 log = logging.getLogger(__name__)
 
-MAX_SIDE = 768  # plenty to recognize a dish, and keeps each request cheap
+MAX_SIDE = 768  # plenty to recognize a dish, and keeps each request small
 PROMPT = (
     "Name the main dish in this photo as specifically as the picture allows, for example "
     "'Penne in creamy tomato sauce' rather than 'Pasta'. If there is no food, set is_food to "
@@ -52,7 +52,7 @@ class DailyLimit:
     """Counts requests per UTC day, in memory.
 
     Enough for this app, which runs as one instance, but the count starts over when
-    that instance restarts. The spending limit on the API account is the real cap.
+    that instance restarts. The API account's own quota is the real cap.
     """
 
     def __init__(self, limit: int):
@@ -74,7 +74,7 @@ class DailyLimit:
 
 
 def is_enabled() -> bool:
-    return bool(os.environ.get("ANTHROPIC_API_KEY"))
+    return bool(os.environ.get("GEMINI_API_KEY"))
 
 
 def encode(image: np.ndarray) -> str:
@@ -87,10 +87,13 @@ def encode(image: np.ndarray) -> str:
 
 
 class SecondOpinion:
-    def __init__(self, client: anthropic.Anthropic | None = None, daily_limit: int | None = None):
-        # Reads ANTHROPIC_API_KEY. Short timeout: a visitor is waiting.
-        self.client = client or anthropic.Anthropic(timeout=25.0, max_retries=1)
-        self.model = os.environ.get("SECOND_OPINION_MODEL", "claude-opus-5-5")
+    def __init__(self, client: genai.Client | None = None, daily_limit: int | None = None):
+        # Reads GEMINI_API_KEY. Retry once at most: a visitor is waiting.
+        self.client = client or genai.Client(
+            api_key=os.environ.get("GEMINI_API_KEY"),
+            http_options={"retry_options": {"attempts": 2}},
+        )
+        self.model = os.environ.get("SECOND_OPINION_MODEL", "gemini-3.5-flash-lite")
         self.limit = DailyLimit(
             int(os.environ.get("SECOND_OPINION_DAILY", "50"))
             if daily_limit is None
@@ -100,39 +103,34 @@ class SecondOpinion:
     def ask(self, image: np.ndarray) -> Opinion:
         if not self.limit.take():
             raise SecondOpinionError("Today's second opinions are used up. Try again tomorrow.")
-        source = {"type": "base64", "media_type": "image/jpeg", "data": encode(image)}
         try:
-            response = self.client.beta.messages.parse(
+            answer = self.client.interactions.create(
                 model=self.model,
-                max_tokens=4000,
-                output_config={"effort": "low"},  # an easy task: keep it quick and cheap
-                # If a safety filter declines by mistake, retry on another model automatically.
-                betas=["server-side-fallback-2026-07-01"],
-                fallbacks="default",
-                messages=[
-                    {
-                        "role": "user",
-                        "content": [
-                            {"type": "image", "source": source},
-                            {"type": "text", "text": PROMPT},
-                        ],
-                    }
+                input=[
+                    {"type": "text", "text": PROMPT},
+                    {"type": "image", "data": encode(image), "mime_type": "image/jpeg"},
                 ],
-                output_format=Opinion,
+                generation_config={"thinking_level": "low"},  # an easy task: keep it quick
+                response_format={
+                    "type": "text",
+                    "mime_type": "application/json",
+                    "schema": Opinion.model_json_schema(),
+                },
+                store=False,  # don't keep the conversation for later requests
+                timeout=20,
             )
-        except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as exc:
-            log.error("Second opinion: API key rejected (%s)", exc.status_code)
-            raise SecondOpinionError("The second opinion isn't set up correctly.") from exc
-        except anthropic.RateLimitError as exc:
-            raise SecondOpinionError("The outside AI is busy. Try again in a minute.") from exc
-        except anthropic.APIStatusError as exc:
-            log.error("Second opinion failed: %s %s", exc.status_code, exc.message)
-            raise SecondOpinionError("The outside AI couldn't answer right now.") from exc
-        except anthropic.APIConnectionError as exc:
-            raise SecondOpinionError("Couldn't reach the outside AI.") from exc
-        except ValueError as exc:  # the answer was cut off or not valid JSON
-            raise SecondOpinionError("The outside AI gave an unreadable answer.") from exc
+        except Exception as exc:  # the SDK has several separate families of errors
+            status = getattr(exc, "status_code", None)
+            log.error("Second opinion failed: %s (status %s)", type(exc).__name__, status)
+            if status in (400, 401, 403, 404):
+                message = "The second opinion isn't set up correctly."
+            elif status == 429:
+                message = "The outside AI is busy or out of free requests. Try again later."
+            else:
+                message = "Couldn't get an answer from the outside AI right now."
+            raise SecondOpinionError(message) from exc
 
-        if response.stop_reason == "refusal" or response.parsed_output is None:
-            raise SecondOpinionError("The outside AI didn't give an answer for this photo.")
-        return response.parsed_output
+        try:
+            return Opinion.model_validate_json(answer.output_text or "")
+        except ValidationError as exc:  # blocked, cut off, or not the format we asked for
+            raise SecondOpinionError("The outside AI gave no usable answer.") from exc

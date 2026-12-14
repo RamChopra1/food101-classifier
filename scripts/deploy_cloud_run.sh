@@ -36,11 +36,11 @@ gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregi
 # Turn on the optional AI second opinion if its key is in Secret Manager.
 # (docs/DEPLOYMENT.md explains how to add it. The key never goes in this repo.)
 SECRET_FLAGS=()
-if gcloud secrets describe anthropic-api-key >/dev/null 2>&1; then
-  SECRET_FLAGS=(--set-secrets "ANTHROPIC_API_KEY=anthropic-api-key:latest")
+if gcloud secrets describe gemini-api-key >/dev/null 2>&1; then
+  SECRET_FLAGS=(--set-secrets "GEMINI_API_KEY=gemini-api-key:latest")
   echo "AI second opinion: on"
 else
-  echo "AI second opinion: off (no anthropic-api-key secret)"
+  echo "AI second opinion: off (no gemini-api-key secret)"
 fi
 
 gcloud run deploy "$SERVICE" \
