@@ -51,6 +51,36 @@ The script enables the needed Google Cloud APIs. Then Cloud Build builds the ima
 and Cloud Run deploys it. At the end it prints the public URL and the result of `/health`.
 Redeploying after a change is the same command.
 
+## Optional: AI second opinion
+
+Lets visitors ask an outside AI (Claude) about dishes the model doesn't know. Each request costs a
+small amount, so set it up with a spending cap.
+
+1. In the [Claude Console](https://platform.claude.com), add a small amount of prepaid credit with
+   auto-reload off, and create an API key. The credit is the real spending cap. The app's own limit
+   (50 requests per day) is counted in memory and starts over when the container restarts.
+2. Store the key in Google Cloud's Secret Manager. Paste it when the terminal waits for input, then
+   press Enter. It never goes into this repo, the Docker image or your shell history.
+
+   ```bash
+   PROJECT_ID=<your-project-id>
+   gcloud services enable secretmanager.googleapis.com --project $PROJECT_ID
+   read -rs KEY && printf %s "$KEY" | gcloud secrets create anthropic-api-key --data-file=- --project $PROJECT_ID; unset KEY
+   ```
+
+3. Let the app read that one secret:
+
+   ```bash
+   NUMBER=$(gcloud projects describe $PROJECT_ID --format 'value(projectNumber)')
+   gcloud secrets add-iam-policy-binding anthropic-api-key --project $PROJECT_ID \
+     --member "serviceAccount:$NUMBER-compute@developer.gserviceaccount.com" \
+     --role roles/secretmanager.secretAccessor
+   ```
+
+4. Deploy again. The script finds the secret and prints `AI second opinion: on`.
+
+To turn it off, delete the secret and deploy again.
+
 ## Try it
 
 ```bash

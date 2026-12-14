@@ -56,7 +56,7 @@ jobs:
           uv venv --python 3.13
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
           uv pip install "tensorflow==2.21.*" "keras==3.13.2" mlflow pyyaml pillow pandas \
-            matplotlib seaborn scikit-learn fastapi python-multipart httpx gradio pytest
+            matplotlib seaborn scikit-learn fastapi python-multipart httpx gradio anthropic pytest
           uv pip install --no-deps -e .
       - run: python -c "import keras, tensorflow as tf; print(tf.__version__, keras.__version__)"
       - run: pytest -q

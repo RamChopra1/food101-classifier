@@ -18,8 +18,11 @@ annotated-doc==0.0.7
     #   typer
 annotated-types==0.8.0
     # via pydantic
+anthropic==2.20.0
+    # via -r requirements.in
 anyio==4.16.0
     # via
+    #   anthropic
     #   fastapi
     #   gradio
     #   httpx
@@ -105,6 +108,8 @@ defusedxml==0.7.1
     # via nbconvert
 docker==7.2.0
     # via mlflow
+docstring-parser==0.18.0
+    # via anthropic
 executing==2.3.0
     # via stack-data
 fastapi==0.167.0
@@ -193,7 +198,9 @@ httpx==0.29.0
     #   jupyterlab
     #   safehttpx
 httpx2==2.18.1
-    # via huggingface-hub
+    # via
+    #   anthropic
+    #   huggingface-hub
 huey==3.5.5
     # via mlflow
 huggingface-hub==2.7.0
@@ -234,6 +241,8 @@ jinja2==3.1.6
     #   jupyterlab
     #   jupyterlab-server
     #   nbconvert
+jiter==0.19.0
+    # via anthropic
 joblib==1.6.0
     # via scikit-learn
 json5==0.17.3
@@ -378,6 +387,7 @@ numpy==2.5.5
     #   tensorflow
 opentelemetry-api==1.46.1
     # via
+    #   anthropic
     #   fastapi
     #   mlflow-skinny
     #   mlflow-tracing
@@ -478,6 +488,7 @@ pycparser==3.12
     # via cffi
 pydantic==2.14.4
     # via
+    #   anthropic
     #   fastapi
     #   gradio
     #   mlflow-skinny
@@ -599,6 +610,8 @@ skops==0.16.0
     # via mlflow
 smmap==5.0.3
     # via gitdb
+sniffio==1.3.1
+    # via anthropic
 soupsieve==4.1.4
     # via beautifulsoup4
 sqlalchemy==2.1.10
@@ -668,6 +681,7 @@ typing-extensions==4.16.0
     #   aiohttp
     #   aiosignal
     #   alembic
+    #   anthropic
     #   anyio
     #   beautifulsoup4
     #   fastapi
