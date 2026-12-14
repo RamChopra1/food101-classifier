@@ -11,12 +11,10 @@ annotated-doc==0.0.7
     #   typer
 annotated-types==0.8.0
     # via pydantic
-anthropic==2.20.0
-    # via -r requirements-serve.in
 anyio==4.16.0
     # via
-    #   anthropic
     #   fastapi
+    #   google-genai
     #   gradio
     #   httpx
     #   httpx2
@@ -35,6 +33,8 @@ certifi==2026.11.20
     #   httpcore
     #   httpx
     #   requests
+cffi==2.1.1 ; platform_python_implementation != 'PyPy'
+    # via cryptography
 charset-normalizer==3.5.3
     # via requests
 click==8.5.1
@@ -47,10 +47,12 @@ colorama==0.4.6 ; sys_platform == 'win32'
     #   typer
 contourpy==1.4.0
     # via matplotlib
+cryptography==51.0.1
+    # via google-auth
 cycler==0.12.1
     # via matplotlib
-docstring-parser==0.18.0
-    # via anthropic
+distro==1.9.0
+    # via google-genai
 fastapi==0.167.0
     # via
     #   -r requirements-serve.in
@@ -71,6 +73,10 @@ gast==0.7.0
     # via
     #   tensorflow
     #   tensorflow-cpu
+google-auth==2.63.5
+    # via google-genai
+google-genai==3.9.0
+    # via -r requirements-serve.in
 google-pasta==0.2.0
     # via
     #   tensorflow
@@ -114,7 +120,7 @@ httpx==0.29.0
     #   safehttpx
 httpx2==2.18.1
     # via
-    #   anthropic
+    #   google-genai
     #   huggingface-hub
 httpx2-jsfetch==1.0 ; sys_platform == 'emscripten'
     # via httpx2
@@ -130,8 +136,6 @@ idna==3.22
     #   requests
 jinja2==3.1.6
     # via gradio
-jiter==0.19.0
-    # via anthropic
 keras==3.16.0
     # via
     #   -r requirements-serve.in
@@ -173,9 +177,7 @@ numpy==2.5.5
     #   tensorflow
     #   tensorflow-cpu
 opentelemetry-api==1.46.1
-    # via
-    #   anthropic
-    #   fastapi
+    # via fastapi
 opt-einsum==3.4.0
     # via
     #   tensorflow
@@ -205,10 +207,16 @@ protobuf==7.37.0
     # via
     #   tensorflow
     #   tensorflow-cpu
+pyasn1==0.6.5
+    # via pyasn1-modules
+pyasn1-modules==0.4.2
+    # via google-auth
+pycparser==3.12 ; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
+    # via cffi
 pydantic==2.14.4
     # via
-    #   anthropic
     #   fastapi
+    #   google-genai
     #   gradio
     #   typer
 pydantic-core==2.50.5
@@ -238,6 +246,8 @@ pyyaml==6.0.4
     #   uvicorn
 requests==2.34.2
     # via
+    #   google-auth
+    #   google-genai
     #   tensorflow
     #   tensorflow-cpu
 rich==15.0.0
@@ -257,11 +267,13 @@ six==1.17.0
     #   tensorflow
     #   tensorflow-cpu
 sniffio==1.3.1
-    # via anthropic
+    # via google-genai
 starlette==1.10.0
     # via
     #   fastapi
     #   gradio
+tenacity==9.1.4
+    # via google-genai
 tensorflow==2.22.0 ; platform_machine != 'x86_64'
     # via -r requirements-serve.in
 tensorflow-cpu==2.22.0 ; platform_machine == 'x86_64'
@@ -284,9 +296,9 @@ typer==0.29.3
     #   hf-gradio
 typing-extensions==4.16.0
     # via
-    #   anthropic
     #   anyio
     #   fastapi
+    #   google-genai
     #   gradio
     #   gradio-client
     #   grpcio
@@ -319,7 +331,9 @@ uvloop==0.24.0 ; platform_python_implementation != 'PyPy' and sys_platform != 'c
 watchfiles==1.3.0
     # via uvicorn
 websockets==17.4
-    # via uvicorn
+    # via
+    #   google-genai
+    #   uvicorn
 wheel==0.48.0
     # via astunparse
 wrapt==2.5.2

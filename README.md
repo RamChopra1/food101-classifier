@@ -144,12 +144,13 @@ photo isn't one of the 101 foods.
 ### Optional: second opinion from an outside AI
 
 The model only knows 101 dishes. For anything else, the web app can show an **Ask AI for a second
-opinion** button that sends the photo to Claude, Anthropic's AI. It is kept separate from this
+opinion** button that sends the photo to Gemini, Google's AI. It is kept separate from this
 project's model: it never changes the model's answer, its result is labeled as an outside AI's, and
 none of the accuracy numbers here include it.
 
-It is off unless `ANTHROPIC_API_KEY` is set. Photos are only sent when a visitor asks, and the app
-stops after 50 requests per day (`SECOND_OPINION_DAILY`).
+It is off unless `GEMINI_API_KEY` is set. Photos are only sent when a visitor asks. On Gemini's free
+tier, Google may review them and use them to improve its products, and the app says so. The app stops
+after 50 requests per day (`SECOND_OPINION_DAILY`).
 See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#optional-ai-second-opinion) to turn it on.
 
 ## Deployment

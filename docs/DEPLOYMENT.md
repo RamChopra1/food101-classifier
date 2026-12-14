@@ -53,33 +53,42 @@ Redeploying after a change is the same command.
 
 ## Optional: AI second opinion
 
-Lets visitors ask an outside AI (Claude) about dishes the model doesn't know. Each request costs a
-small amount, so set it up with a spending cap.
+Lets visitors ask an outside AI (Google's Gemini) about dishes the model doesn't know. It works with
+a free API key.
 
-1. In the [Claude Console](https://platform.claude.com), add a small amount of prepaid credit with
-   auto-reload off, and create an API key. The credit is the real spending cap. The app's own limit
-   (50 requests per day) is counted in memory and starts over when the container restarts.
-2. Store the key in Google Cloud's Secret Manager. Paste it when the terminal waits for input, then
-   press Enter. It never goes into this repo, the Docker image or your shell history.
+Rules of the [free tier](https://aistudio.google.com/docs/terms): Google may review the photos and
+use them to improve its products, users must be 18 or older, and people in the EEA, UK and
+Switzerland may only be served by a paid key. The app shows these next to the button.
+
+1. Create a key in [Google AI Studio](https://aistudio.google.com/apikey). Use a project **without
+   billing** to stay on the free tier, so don't pick the project that runs this app. AI Studio shows
+   that project's request limits.
+2. Store the key in Secret Manager, in the project that runs the app. Copy the key, run this line
+   by itself, paste, and press Enter. Nothing appears while you paste. The key never goes into this
+   repo, the Docker image or your shell history.
 
    ```bash
-   PROJECT_ID=<your-project-id>
-   gcloud services enable secretmanager.googleapis.com --project $PROJECT_ID
-   read -rs KEY && printf %s "$KEY" | gcloud secrets create anthropic-api-key --data-file=- --project $PROJECT_ID; unset KEY
+   gcloud services enable secretmanager.googleapis.com --project <your-project-id>
+   ```
+
+   ```bash
+   read -rs KEY && printf %s "$KEY" | gcloud secrets create gemini-api-key --data-file=- --project <your-project-id>; unset KEY
    ```
 
 3. Let the app read that one secret:
 
    ```bash
+   PROJECT_ID=<your-project-id>
    NUMBER=$(gcloud projects describe $PROJECT_ID --format 'value(projectNumber)')
-   gcloud secrets add-iam-policy-binding anthropic-api-key --project $PROJECT_ID \
+   gcloud secrets add-iam-policy-binding gemini-api-key --project $PROJECT_ID \
      --member "serviceAccount:$NUMBER-compute@developer.gserviceaccount.com" \
      --role roles/secretmanager.secretAccessor
    ```
 
 4. Deploy again. The script finds the secret and prints `AI second opinion: on`.
 
-To turn it off, delete the secret and deploy again.
+The app stops at 50 requests per day (`SECOND_OPINION_DAILY`). That count is kept in memory and starts
+over when the container restarts. To turn the feature off, delete the secret and deploy again.
 
 ## Try it
 

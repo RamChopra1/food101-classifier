@@ -14,5 +14,5 @@ uvicorn[standard]
 python-multipart
 gradio==6.33.0
 
-# Optional "second opinion" from an outside AI (Claude)
-anthropic==2.20.0
+# Optional "second opinion" from an outside AI (Gemini)
+google-genai==3.9.0
