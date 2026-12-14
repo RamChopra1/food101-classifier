@@ -46,7 +46,9 @@ project1/
 ├── data/              # dataset (not committed)
 ├── notebooks/
 │   ├── 01_data_exploration.ipynb
-│   └── 02_training_kaggle.ipynb
+│   ├── 02_training_kaggle.ipynb      # trains every model on a Kaggle GPU
+│   ├── 02_training_kaggle_run.ipynb  # saved output of the original 7-hour run
+│   └── 03_results.ipynb              # all four models compared, with charts
 ├── configs/           # one YAML file per experiment
 ├── src/food101/       # reusable Python package
 │   ├── data.py        # dataset discovery, splits, tf.data pipeline, augmentation
