@@ -39,6 +39,12 @@ Kaggle dataset → tf.data pipeline + augmentation → training on GPU (Kaggle)
 (750 training, 250 test), about 5 GB. The test images were manually reviewed. The training images were
 intentionally left uncleaned, so some contain label noise.
 
+Every class has the same number of photos. During training, each photo is randomly flipped, rotated,
+zoomed and changed in contrast, so the model rarely sees the exact same image twice.
+See [the data exploration notebook](notebooks/01_data_exploration.ipynb) for more charts.
+
+![One training photo and five random variations of it](results/figures/augmentation.jpg)
+
 ## Project layout
 
 ```
