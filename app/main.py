@@ -12,6 +12,7 @@ Settings (environment variables):
     MODEL_BACKEND    "keras" (default, supports Grad-CAM) or "tflite"
     TFLITE_VARIANT   "fp16" (default), "fp32" or "int8"
     PRELOAD_MODEL    "1" to load the model at startup instead of on the first request
+    ANTHROPIC_API_KEY  turns on the optional "second opinion" (see food101/second_opinion.py)
 """
 
 from __future__ import annotations
@@ -26,7 +27,8 @@ from pydantic import BaseModel
 
 from food101 import __version__
 from food101.dishes import DISHES
-from food101.predict import Predictor
+from food101.predict import Predictor, load_rgb
+from food101.second_opinion import Opinion, SecondOpinion, SecondOpinionError, is_enabled
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
@@ -39,6 +41,12 @@ def get_predictor() -> Predictor:
         backend=os.environ.get("MODEL_BACKEND", "keras"),
         tflite_variant=os.environ.get("TFLITE_VARIANT", "fp16"),
     )
+
+
+@lru_cache(maxsize=1)
+def get_second_opinion() -> SecondOpinion:
+    """One shared instance, so the web app and the API share the daily limit."""
+    return SecondOpinion()
 
 
 # ---------------------------------------------------------------- REST API
@@ -108,6 +116,27 @@ def predict(file: Annotated[UploadFile, File(description="A JPEG or PNG photo")]
     )
 
 
+@app.post("/second-opinion", response_model=Opinion, tags=["outside AI"])
+def second_opinion(file: Annotated[UploadFile, File(description="A JPEG or PNG photo")]):
+    """Any dish, named by an outside AI (Claude), not by this project's model.
+
+    The photo is sent to Anthropic. Limited to a number of requests per day.
+    """
+    if not is_enabled():
+        raise HTTPException(503, "The second opinion is not set up on this server")
+    content = file.file.read()
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "Image too large (max 10 MB)")
+    try:
+        image = load_rgb(content)
+    except Exception as exc:
+        raise HTTPException(400, f"Could not read the image: {exc}") from exc
+    try:
+        return get_second_opinion().ask(image)
+    except SecondOpinionError as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+
 # ---------------------------------------------------------------- Web UI
 
 
@@ -136,6 +165,21 @@ def classify(image):
             "one of the 101 foods it knows. " + note
         )
     return label, heatmap, note
+
+
+def ask_outside_ai(image):
+    if image is None:
+        return NO_PHOTO
+    try:
+        opinion = get_second_opinion().ask(image)
+    except SecondOpinionError as exc:
+        return f"**Second opinion:** {exc}"
+    if not opinion.is_food:
+        return "**Outside AI (Claude):** I don't see any food in this photo."
+    return (
+        f"**Outside AI (Claude): {opinion.dish}** ({opinion.confidence} confidence)\n\n"
+        f"{opinion.reason}"
+    )
 
 
 def build_ui() -> gr.Blocks:
@@ -168,6 +212,20 @@ def build_ui() -> gr.Blocks:
                 note = gr.Markdown()
         button.click(classify, inputs=image, outputs=[label, heatmap, note])
         image.upload(classify, inputs=image, outputs=[label, heatmap, note])
+        if is_enabled():
+            with gr.Group():
+                gr.Markdown(
+                    "### Not one of the 101 dishes?\n"
+                    "An outside AI (Claude) can name almost any food. Its answer is separate from "
+                    "this project's own model. Your photo is sent to Anthropic when you press "
+                    "the button.",
+                    padding=True,
+                )
+                ask = gr.Button("Ask AI for a second opinion")
+                opinion = gr.Markdown(padding=True)
+            ask.click(ask_outside_ai, inputs=image, outputs=opinion, api_visibility="private")
+            # A new photo makes the old opinion out of date.
+            image.change(lambda: "", outputs=opinion, api_visibility="private")
         with gr.Accordion("Which 101 dishes does it know?", open=False):
             gr.Markdown(
                 "The model always picks one of these, so a dish that isn't listed (penne, for "

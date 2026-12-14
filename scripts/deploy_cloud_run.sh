@@ -33,6 +33,16 @@ echo "Classes in this model: $(python3 -c 'import json;print(len(json.load(open(
 gcloud config set project "$PROJECT_ID" >/dev/null
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
 
+# Turn on the optional AI second opinion if its key is in Secret Manager.
+# (docs/DEPLOYMENT.md explains how to add it. The key never goes in this repo.)
+SECRET_FLAGS=()
+if gcloud secrets describe anthropic-api-key >/dev/null 2>&1; then
+  SECRET_FLAGS=(--set-secrets "ANTHROPIC_API_KEY=anthropic-api-key:latest")
+  echo "AI second opinion: on"
+else
+  echo "AI second opinion: off (no anthropic-api-key secret)"
+fi
+
 gcloud run deploy "$SERVICE" \
   --source . \
   --region "$REGION" \
@@ -44,7 +54,8 @@ gcloud run deploy "$SERVICE" \
   --concurrency 80 \
   --timeout 60 \
   --cpu-boost \
-  --set-env-vars "MODEL_BACKEND=keras,PRELOAD_MODEL=1"
+  --set-env-vars "MODEL_BACKEND=keras,PRELOAD_MODEL=1" \
+  ${SECRET_FLAGS[@]+"${SECRET_FLAGS[@]}"}
 
 URL="$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')"
 echo

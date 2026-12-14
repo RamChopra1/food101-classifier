@@ -33,3 +33,6 @@ gradio
 pytest
 httpx
 ruff
+
+# Optional "second opinion" from an outside AI (Claude)
+anthropic
