@@ -25,7 +25,7 @@ import gradio as gr
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
-from food101 import __version__
+from food101 import __version__, monitor
 from food101.dishes import DISHES
 from food101.predict import Predictor, load_rgb
 from food101.second_opinion import Opinion, SecondOpinion, SecondOpinionError, is_enabled
@@ -106,6 +106,7 @@ def predict(file: Annotated[UploadFile, File(description="A JPEG or PNG photo")]
         result = get_predictor().predict(content)
     except Exception as exc:  # PIL raises several error types for bad files
         raise HTTPException(400, f"Could not read the image: {exc}") from exc
+    monitor.record("api", result)
     return PredictResponse(
         predictions=[
             PredictionOut(label=p.label, name=p.display_name, probability=p.probability)
@@ -114,6 +115,13 @@ def predict(file: Annotated[UploadFile, File(description="A JPEG or PNG photo")]
         uncertain=result["uncertain"],
         latency_ms=result["latency_ms"],
     )
+
+
+@app.get("/monitoring/summary", tags=["system"])
+def monitoring_summary() -> dict:
+    """Recent traffic: number of predictions, confidence, unsure answers and speed,
+    next to the same numbers on the test set. No photos are stored."""
+    return monitor.summarize(monitor.history())
 
 
 @app.post("/second-opinion", response_model=Opinion, tags=["outside AI"])
@@ -155,6 +163,7 @@ def classify(image):
         return None, None, NO_PHOTO
     p = get_predictor()
     result = p.predict(image)
+    monitor.record("web", result)
     label = {pred.display_name: pred.probability for pred in result["predictions"]}
     heatmap = None
     if p.keras_model is not None:
@@ -166,6 +175,14 @@ def classify(image):
             "one of the 101 foods it knows. " + note
         )
     return label, heatmap, note
+
+
+def refresh_monitoring():
+    try:
+        df = monitor.history()
+    except Exception as exc:  # e.g. logs can't be read
+        return f"**Couldn't load the monitoring data:** {type(exc).__name__}", None
+    return monitor.report_markdown(monitor.summarize(df)), monitor.plot(df)
 
 
 def ask_outside_ai(image):
@@ -194,46 +211,64 @@ def build_ui() -> gr.Blocks:
             "on the video to take the picture. The answer appears by itself.\n\n"
             "**Tip:** fill the frame with one dish. A roughly square photo works best."
         )
-        with gr.Row():
-            with gr.Column():
-                image = gr.Image(
-                    type="numpy",
-                    label="Your photo",
-                    sources=["upload", "webcam"],
-                    # Phones: prefer the back camera. No mirroring, so text and plates look right.
-                    webcam_options=gr.WebcamOptions(
-                        mirror=False,
-                        constraints={"video": {"facingMode": {"ideal": "environment"}}},
-                    ),
-                )
-                button = gr.Button("Classify", variant="primary")
-            with gr.Column():
-                label = gr.Label(num_top_classes=5, label="Top 5 guesses")
-                heatmap = gr.Image(label="Where the model looked (Grad-CAM)", interactive=False)
-                note = gr.Markdown()
-        button.click(classify, inputs=image, outputs=[label, heatmap, note])
-        image.upload(classify, inputs=image, outputs=[label, heatmap, note])
-        if is_enabled():
-            with gr.Group():
+        with gr.Tabs():
+            with gr.Tab("Classify"):
+                with gr.Row():
+                    with gr.Column():
+                        image = gr.Image(
+                            type="numpy",
+                            label="Your photo",
+                            sources=["upload", "webcam"],
+                            # Phones: prefer the back camera. No mirroring, so text
+                            # and plates look right.
+                            webcam_options=gr.WebcamOptions(
+                                mirror=False,
+                                constraints={"video": {"facingMode": {"ideal": "environment"}}},
+                            ),
+                        )
+                        button = gr.Button("Classify", variant="primary")
+                    with gr.Column():
+                        label = gr.Label(num_top_classes=5, label="Top 5 guesses")
+                        heatmap = gr.Image(
+                            label="Where the model looked (Grad-CAM)", interactive=False
+                        )
+                        note = gr.Markdown()
+                button.click(classify, inputs=image, outputs=[label, heatmap, note])
+                image.upload(classify, inputs=image, outputs=[label, heatmap, note])
+                if is_enabled():
+                    with gr.Group():
+                        gr.Markdown(
+                            "### Not one of the 101 dishes?\n"
+                            "An outside AI (Google's Gemini) can name almost any food. "
+                            "Its answer is separate from this project's own model.\n\n"
+                            "Pressing the button sends your photo to Google, whose staff "
+                            "may review it and use it to improve their products. Send food "
+                            "only, no people or private details. For visitors 18 or older, "
+                            "outside the EEA, UK and Switzerland.",
+                            padding=True,
+                        )
+                        ask = gr.Button("Ask AI for a second opinion")
+                        opinion = gr.Markdown(padding=True)
+                    ask.click(
+                        ask_outside_ai, inputs=image, outputs=opinion, api_visibility="private"
+                    )
+                    # A new photo makes the old opinion out of date.
+                    image.change(lambda: "", outputs=opinion, api_visibility="private")
+                with gr.Accordion("Which 101 dishes does it know?", open=False):
+                    gr.Markdown(
+                        "The model always picks one of these, so a dish that isn't listed "
+                        "(penne, for example) gets the closest match.\n\n" + FOOD_LIST
+                    )
+            with gr.Tab("Monitoring") as monitoring_tab:
                 gr.Markdown(
-                    "### Not one of the 101 dishes?\n"
-                    "An outside AI (Google's Gemini) can name almost any food. Its answer is "
-                    "separate from this project's own model.\n\n"
-                    "Pressing the button sends your photo to Google, whose staff may review it and "
-                    "use it to improve their products. Send food only, no people or private "
-                    "details. For visitors 18 or older, outside the EEA, UK and Switzerland.",
-                    padding=True,
+                    "How the live model is doing. Every prediction's top answer, confidence and "
+                    "response time is recorded, but never the photo. Updated every minute."
                 )
-                ask = gr.Button("Ask AI for a second opinion")
-                opinion = gr.Markdown(padding=True)
-            ask.click(ask_outside_ai, inputs=image, outputs=opinion, api_visibility="private")
-            # A new photo makes the old opinion out of date.
-            image.change(lambda: "", outputs=opinion, api_visibility="private")
-        with gr.Accordion("Which 101 dishes does it know?", open=False):
-            gr.Markdown(
-                "The model always picks one of these, so a dish that isn't listed (penne, for "
-                "example) gets the closest match.\n\n" + FOOD_LIST
-            )
+                summary = gr.Markdown()
+                charts = gr.Plot(show_label=False)
+                refresh = gr.Button("Refresh", size="sm")
+            for trigger in (monitoring_tab.select, refresh.click):
+                trigger(refresh_monitoring, outputs=[summary, charts], api_visibility="private")
         gr.Markdown(
             "Model: transfer learning on Food-101 · [API docs](/docs) · "
             "[Source code](https://github.com/RamChopra1/food101-classifier)"

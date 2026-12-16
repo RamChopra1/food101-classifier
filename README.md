@@ -23,6 +23,8 @@ in a Docker container on Google Cloud Run.
 - **Explainability:** Grad-CAM heatmaps show which part of the photo the model used to decide.
 - **Optimized serving:** TensorFlow Lite conversion and quantization for a smaller, faster model.
 - **Production-style deployment:** FastAPI + web UI, packaged with Docker, deployed to Google Cloud Run.
+- **Monitoring:** every prediction's confidence and speed is logged (never the photo), and a dashboard
+  compares live traffic with the test set to spot data drift.
 - **Testing and CI:** pytest and ruff run on every push with GitHub Actions.
 
 ## Pipeline
@@ -64,6 +66,7 @@ project1/
 │   ├── gradcam.py     # Grad-CAM heatmaps (where the model looks)
 │   ├── export.py      # SavedModel + TensorFlow Lite (fp32 / fp16 / int8) with a size/speed/accuracy report
 │   ├── predict.py     # one prediction function shared by the CLI, API and web app
+│   ├── monitor.py     # logs each prediction and summarizes live traffic (drift check)
 │   └── registry.py    # pick the best run, register it as "champion" in MLflow, export it
 ├── app/main.py        # FastAPI REST API + Gradio web UI in one server
 ├── Dockerfile         # slim CPU image for serving (Cloud Run)
@@ -171,6 +174,24 @@ PROJECT_ID=<gcp-project> make deploy       # build in Cloud Build and deploy to 
 ```
 
 See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for one-time setup and the architecture.
+
+## Monitoring
+
+A model that scored well on the test set can still do badly on real visitors' photos. To catch that,
+the app writes one line per prediction (top dish, confidence, unsure or not, response time) to Cloud
+Logging. It never stores the photo, its file name or the visitor's address.
+
+The **Monitoring** tab in the app, and `GET /monitoring/summary` in the API, read the last 7 days back
+and compare them with the same numbers on 2,000 test photos:
+
+| | Test-set reference |
+|---|---|
+| Average confidence | 69% |
+| Unsure answers (under 30%) | 11% |
+
+If live confidence drops more than 10 points below the reference, the page warns of possible **data
+drift**: people are sending photos unlike the training data, and the model may need new data.
+Code: [`src/food101/monitor.py`](src/food101/monitor.py).
 
 ## Results
 

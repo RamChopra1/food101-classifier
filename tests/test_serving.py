@@ -174,3 +174,25 @@ def test_dish_list_has_101_unique_names():
     from food101.dishes import DISHES
 
     assert len(DISHES) == len(set(DISHES)) == 101
+
+
+def test_predictions_are_monitored(client, monkeypatch, capsys):
+    from food101 import monitor
+
+    monkeypatch.setattr(monitor, "_recent", monitor.deque(maxlen=10))
+    monkeypatch.setitem(monitor._cache, "frame", None)
+    assert client.get("/monitoring/summary").json()["predictions"] == 0
+
+    for _ in range(2):
+        client.post("/predict", files={"file": ("food.jpg", jpeg_bytes(), "image/jpeg")})
+    logged = [
+        json.loads(line) for line in capsys.readouterr().out.splitlines() if "prediction" in line
+    ]
+    assert len(logged) == 2 and logged[0]["source"] == "api"
+    assert set(logged[0]) == {"event", "source", "dish", "confidence", "uncertain", "latency_ms"}
+
+    monkeypatch.setitem(monitor._cache, "frame", None)  # skip the one-minute cache
+    summary = client.get("/monitoring/summary").json()
+    assert summary["predictions"] == 2
+    assert 0 <= summary["mean_confidence"] <= 1
+    assert "reference" in summary
