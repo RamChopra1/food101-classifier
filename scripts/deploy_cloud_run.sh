@@ -54,7 +54,7 @@ gcloud run deploy "$SERVICE" \
   --concurrency 80 \
   --timeout 60 \
   --cpu-boost \
-  --set-env-vars "MODEL_BACKEND=keras,PRELOAD_MODEL=1" \
+  --set-env-vars "MODEL_BACKEND=keras,PRELOAD_MODEL=1,MONITOR_SOURCE=cloud-logging" \
   ${SECRET_FLAGS[@]+"${SECRET_FLAGS[@]}"}
 
 URL="$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')"
