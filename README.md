@@ -25,7 +25,8 @@ in a Docker container on Google Cloud Run.
 - **Production-style deployment:** FastAPI + web UI, packaged with Docker, deployed to Google Cloud Run.
 - **Monitoring:** every prediction's confidence and speed is logged (never the photo), and a dashboard
   compares live traffic with the test set to spot data drift.
-- **Testing and CI:** pytest and ruff run on every push with GitHub Actions.
+- **Testing and CI/CD:** pytest and ruff run on every push with GitHub Actions, and every merge to
+  `main` deploys itself to Cloud Run and is tested live.
 
 ## Pipeline
 
@@ -172,6 +173,10 @@ The app runs as a Docker container on Google Cloud Run (2 vCPU, 4 GiB, scales to
 make docker-build && make docker-run       # same container, locally
 PROJECT_ID=<gcp-project> make deploy       # build in Cloud Build and deploy to Cloud Run
 ```
+
+**Continuous deployment:** every merge to `main` that passes all checks is deployed by GitHub Actions,
+which signs in to Google Cloud without a stored key (Workload Identity Federation) and then tests the
+live app. Details in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#automatic-deployment-github-actions).
 
 See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for one-time setup and the architecture.
 
