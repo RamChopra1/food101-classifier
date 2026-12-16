@@ -76,6 +76,7 @@ class HealthResponse(BaseModel):
     num_classes: int
     image_size: int
     version: str
+    commit: str = ""
 
 
 @app.get("/health", response_model=HealthResponse, tags=["system"])
@@ -88,6 +89,7 @@ def health() -> HealthResponse:
         num_classes=len(p.class_names),
         image_size=p.image_size,
         version=__version__,
+        commit=os.environ.get("APP_COMMIT", ""),
     )
 
 

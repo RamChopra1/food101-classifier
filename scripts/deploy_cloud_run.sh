@@ -6,6 +6,9 @@
 #
 # Optional settings:
 #   REGION   (default us-central1)   SERVICE (default food101)
+#   SKIP_ENABLE=1   don't try to turn on Google Cloud services (they're already on)
+#
+# GitHub Actions runs this script after every merge to main (.github/workflows/ci.yml).
 #
 # Cloud Build builds the Docker image in Google Cloud (Intel/AMD, so the
 # CPU-only TensorFlow wheel is used), stores it in Artifact Registry, and
@@ -31,7 +34,11 @@ done
 echo "Classes in this model: $(python3 -c 'import json;print(len(json.load(open("models/serving/class_names.json"))))')"
 
 gcloud config set project "$PROJECT_ID" >/dev/null
-gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
+if [[ "${SKIP_ENABLE:-0}" != 1 ]]; then
+  gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
+fi
+COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+echo "Deploying commit $COMMIT"
 
 # Turn on the optional AI second opinion if its key is in Secret Manager.
 # (docs/DEPLOYMENT.md explains how to add it. The key never goes in this repo.)
@@ -54,7 +61,7 @@ gcloud run deploy "$SERVICE" \
   --concurrency 80 \
   --timeout 60 \
   --cpu-boost \
-  --set-env-vars "MODEL_BACKEND=keras,PRELOAD_MODEL=1,MONITOR_SOURCE=cloud-logging" \
+  --set-env-vars "MODEL_BACKEND=keras,PRELOAD_MODEL=1,MONITOR_SOURCE=cloud-logging,APP_COMMIT=$COMMIT" \
   ${SECRET_FLAGS[@]+"${SECRET_FLAGS[@]}"}
 
 URL="$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')"

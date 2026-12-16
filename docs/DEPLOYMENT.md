@@ -112,3 +112,46 @@ make docker-run    # http://localhost:8080
 ```bash
 gcloud run services delete food101 --region us-central1
 ```
+
+## Automatic deployment (GitHub Actions)
+
+Every merge to `main` deploys itself. The `deploy` job in `.github/workflows/ci.yml` runs only after lint,
+both test jobs and the Docker smoke test pass, then:
+
+1. Signs in to Google Cloud with **Workload Identity Federation**: GitHub proves which repository and
+   branch it is running for, and Google trusts only `RamChopra1/food101-classifier` on `main`. No key is
+   stored in GitHub.
+2. Downloads the champion model from the versioned bucket `gs://food101-demo-models/serving/` (model
+   files are too big for git).
+3. Runs `scripts/deploy_cloud_run.sh`, which records the commit in the app.
+4. Tests the live app: `/health` must report 101 classes and the new commit, and `/predict` must answer.
+
+The `github-deployer` service account can only deploy Cloud Run from source, read the model bucket and
+check that the Gemini secret exists. It cannot read the secret's value.
+
+One-time setup (already done for `food101-demo`):
+
+```bash
+gcloud iam service-accounts create github-deployer
+for r in run.sourceDeveloper serviceusage.serviceUsageConsumer secretmanager.viewer run.viewer; do
+  gcloud projects add-iam-policy-binding $PROJECT_ID \
+    --member serviceAccount:github-deployer@$PROJECT_ID.iam.gserviceaccount.com --role roles/$r
+done
+gcloud iam service-accounts add-iam-policy-binding $PROJECT_NUMBER-compute@developer.gserviceaccount.com \
+  --member serviceAccount:github-deployer@$PROJECT_ID.iam.gserviceaccount.com --role roles/iam.serviceAccountUser
+gcloud iam workload-identity-pools create github --location global
+gcloud iam workload-identity-pools providers create-oidc food101-repo --location global \
+  --workload-identity-pool github --issuer-uri https://token.actions.githubusercontent.com \
+  --attribute-mapping "google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
+  --attribute-condition "assertion.repository=='RamChopra1/food101-classifier' && assertion.ref=='refs/heads/main'"
+gcloud iam service-accounts add-iam-policy-binding github-deployer@$PROJECT_ID.iam.gserviceaccount.com \
+  --role roles/iam.workloadIdentityUser \
+  --member "principalSet://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/github/attribute.repository/RamChopra1/food101-classifier"
+```
+
+To ship a newly trained model, export it and upload it to the bucket, then re-run the workflow:
+
+```bash
+gcloud storage cp models/serving/{model.keras,class_names.json,model_fp16.tflite,champion.json} gs://food101-demo-models/serving/
+gh workflow run CI --ref main
+```

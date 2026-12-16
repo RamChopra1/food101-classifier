@@ -88,3 +88,45 @@ jobs:
           curl -sf -o /dev/null localhost:8080/
       - if: failure()
         run: docker logs app
+
+  # After every merge to main, and only if every check above passed: put the
+  # current model and code live on Cloud Run, then test the live app.
+  deploy:
+    name: Deploy to Cloud Run
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [lint, test, test-kaggle-like, docker]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: https://food101-75g67xovfq-uc.a.run.app
+    permissions:
+      contents: read
+      id-token: write # lets GitHub prove who it is to Google Cloud, with no stored key
+    env:
+      PROJECT_ID: food101-demo
+      SKIP_ENABLE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/7402942001/locations/global/workloadIdentityPools/github/providers/food101-repo
+          service_account: github-deployer@food101-demo.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Download the champion model
+        # Model files are too big for git; the exported champion lives in a
+        # versioned Cloud Storage bucket.
+        run: |
+          mkdir -p models/serving
+          gcloud storage cp "gs://food101-demo-models/serving/*" models/serving/
+          cat models/serving/champion.json
+      - name: Deploy
+        run: ./scripts/deploy_cloud_run.sh
+      - name: Test the live app
+        run: |
+          URL="$(gcloud run services describe food101 --region us-central1 --format 'value(status.url)')"
+          for i in $(seq 1 30); do curl -sf "$URL/health" && break; sleep 5; done
+          curl -sf "$URL/health" | python3 -c "import json,sys; h=json.load(sys.stdin); assert h['num_classes'] == 101 and h['commit'] == '$(git rev-parse --short HEAD)', h; print(h)"
+          curl -sf -F "file=@results/figures/augmentation.jpg" "$URL/predict" | head -c 300
